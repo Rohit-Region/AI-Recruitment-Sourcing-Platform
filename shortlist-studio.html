@@ -139,6 +139,12 @@ td select { padding: 4px 6px; font-size: 12.5px; width: auto; }
 .tag.recent { background: var(--good-soft); color: var(--good); }
 .tag.listed_or_old { background: var(--warn-soft); color: var(--warn); }
 .tag.not_shown { background: var(--bad-soft); color: var(--bad); }
+.tag.shown { background: var(--good-soft); color: var(--good); }
+.tag.not_in_snippet { background: var(--surface-2); color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; font-weight: 600; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent-soft); color: var(--accent); }
 .ko { background: var(--bad-soft); color: var(--bad); padding: 8px 12px; border-radius: var(--r); font-weight: 600; font-size: 13px; }
 .out { display: flex; flex-direction: column; gap: 10px; }
 .chars { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -248,6 +254,7 @@ let openCand = null;            // candidate id expanded in shortlist
 let busy = {};                  // operation flags
 let queue = [];                 // screening queue (transient)
 let pendingJDFile = null;       // {name, mime, b64}
+let listView = null;            // "full" | "pre" in the shortlist
 
 function loadState() {
   try {
@@ -457,8 +464,8 @@ async function screenOne(r, item) {
   const sc = scoreCandidate(r, a);
   const existing = r.candidates.find(c => c.name && a.name && c.name.toLowerCase() === a.name.toLowerCase());
   const cand = {
-    id: existing?.id || uid(), name: a.name || item.label, currentTitle: a.currentTitle, currentCompany: a.currentCompany,
-    location: a.location, linkedinUrl: /^https:\/\//.test(a.linkedinUrl || "") ? a.linkedinUrl : (a.linkedinUrl ? "https://" + a.linkedinUrl.replace(/^\/+/, "") : ""),
+    id: existing?.id || uid(), stage: "full", name: a.name || item.label, currentTitle: a.currentTitle, currentCompany: a.currentCompany,
+    location: a.location, linkedinUrl: normUrl(a.linkedinUrl) || existing?.linkedinUrl || "",
     totalYears: Number(a.totalYears) || 0, relevantYears: Number(a.relevantYears) || 0,
     fit: a.fit, concerns: a.concerns || [], ...sc,
     status: existing?.status || "To contact", notes: existing?.notes || "", outreach: existing?.outreach || null,
@@ -469,19 +476,123 @@ async function screenOne(r, item) {
   return cand;
 }
 
+function normUrl(u) {
+  u = String(u || "").trim();
+  if (!/linkedin\.com\/in\//i.test(u)) return "";
+  return /^https:\/\//i.test(u) ? u : "https://" + u.replace(/^(https?:)?\/+/i, "");
+}
+
+/* ---------- bulk pre-screen (search results pages) ---------- */
+const PRE_SCHEMA = O({
+  people: A(O({
+    name: T.S, headline: T.S, currentTitle: T.S, currentCompany: T.S, location: T.S, linkedinUrl: T.S, yearsVisible: T.N,
+    skills: A(O({ skill: T.S, shown: T.B, evidence: T.S })), titleFit: T.N, locationFit: T.N, note: T.S
+  }))
+});
+const PRE_SYS = `You read text a recruiter copied from a LinkedIn Recruiter Lite search results page or a Google X-ray results page, and pre-screen every person in it against a role. ${FAIR}
+Extract each distinct candidate once. Ignore navigation, filters, buttons, counts, ads, "People also viewed" and the recruiter's own name. Never invent people or details: use only what the text shows for that person.
+For each person: name; headline as shown; currentTitle and currentCompany if visible; location; linkedinUrl only if a linkedin.com/in/ URL appears for them, else "".
+yearsVisible: total years of professional experience if the text states it or shows dated positions, else -1.
+skills: one entry per must-have, in the SAME ORDER as given. shown = true only if the skill or one of its synonyms appears in this person's text. evidence = the words that show it, else "".
+titleFit (0-25): 25 if the title is the target role or a direct synonym at the right level; 12 if adjacent or one level off; 0 if a different function.
+locationFit (0-15): 15 if in the location, or the role is remote or has no location; 7 if nearby or location not shown; 0 if clearly elsewhere.
+note: one short line on why they are or are not worth a closer look.
+Return JSON only.`;
+
+function scorePre(r, p) {
+  const q = r.req, n = q.mustHaves.length || 1;
+  const mh = q.mustHaves.map((m, i) => {
+    const hit = (p.skills || []).find(x => (x.skill || "").toLowerCase() === m.skill.toLowerCase()) || (p.skills || [])[i] || {};
+    return { skill: m.skill, knockout: !!m.knockout, status: hit.shown ? "shown" : "not_in_snippet", evidence: hit.evidence || "" };
+  });
+  const skills = 50 * mh.filter(m => m.status === "shown").length / n;
+  const title = clamp(p.titleFit, 0, 25), loc = clamp(p.locationFit, 0, 15);
+  const yrs = Number(p.yearsVisible), min = Number(q.minYears) || 0, max = Number(q.maxYears) || 0;
+  let ys, ye;
+  if (!(yrs >= 0)) { ys = 5; ye = "Years not visible in the results"; }
+  else {
+    ys = min && yrs < min ? Math.max(0, 10 - 3 * (min - yrs)) : max && yrs > max ? 7 : 10;
+    ye = `${yrs} yrs visible vs ${min}${max ? "-" + max : "+"} required`;
+  }
+  const score = Math.round(Math.min(100, skills + title + loc + ys));
+  const knockouts = loc === 0 && !/remote/i.test(q.workMode || "") ? ["Location looks incompatible and role isn't remote"] : [];
+  const verdict = knockouts.length ? "Skip" : score >= 65 ? "Screen next" : score >= 45 ? "Maybe" : "Skip";
+  return {
+    score, verdict, knockouts, mustHaves: mh,
+    breakdown: [
+      { d: "Must-haves visible", s: skills, max: 50, e: mh.map(m => `${m.skill}: ${m.status === "shown" ? "shown" : "not in snippet"}`).join("; ") },
+      { d: "Title fit", s: title, max: 25, e: p.headline || p.currentTitle || "" },
+      { d: "Location", s: loc, max: 15, e: p.location || "Not shown" },
+      { d: "Years", s: ys, max: 10, e: ye }
+    ]
+  };
+}
+
+function chunkText(t, max = 18000) {
+  const out = []; let cur = "";
+  for (const line of t.split("\n")) {
+    if (cur.length + line.length + 1 > max && cur) { out.push(cur); cur = ""; }
+    cur += line + "\n";
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+
+async function bulkOne(r, item) {
+  const a = await ai([
+    { text: "Role requirements (JSON):\n" + JSON.stringify(reqForAI(r.req)) },
+    { text: "\n\nCopied search results:\n\n" + item.text }
+  ], PRE_SCHEMA, PRE_SYS);
+  const res = { found: 0, next: 0, skipped: 0 };
+  for (const p of a.people || []) {
+    if (!p.name || !p.name.trim()) continue;
+    res.found++;
+    const nm = p.name.trim().toLowerCase(), co = (p.currentCompany || "").trim().toLowerCase();
+    const existing = r.candidates.find(c => (c.name || "").toLowerCase() === nm && (!co || !c.currentCompany || c.currentCompany.toLowerCase() === co));
+    if (existing && existing.stage !== "pre") { res.skipped++; continue; }
+    const sc = scorePre(r, p);
+    if (sc.verdict === "Screen next") res.next++;
+    const cand = {
+      id: existing?.id || uid(), stage: "pre", name: p.name.trim(), headline: p.headline || "", currentTitle: p.currentTitle || p.headline || "",
+      currentCompany: p.currentCompany || "", location: p.location || "", linkedinUrl: normUrl(p.linkedinUrl) || existing?.linkedinUrl || "",
+      totalYears: Number(p.yearsVisible) >= 0 ? Number(p.yearsVisible) : null, relevantYears: null,
+      fit: p.note || "", concerns: [], ...sc,
+      status: existing?.status || "To contact", notes: existing?.notes || "", outreach: existing?.outreach || null,
+      profileText: "", source: "Results page: " + item.source, screenedAt: new Date().toISOString()
+    };
+    if (existing) Object.assign(existing, cand); else r.candidates.push(cand);
+  }
+  save();
+  return res;
+}
+
 async function runQueue() {
   const r = role(); if (!r || busy.screen) return;
   busy.screen = true; render();
+  let full = 0, people = 0;
   for (const item of queue) {
     if (item.state !== "wait") continue;
     item.state = "run"; renderQueue();
-    try { const c = await screenOne(r, item); item.state = "ok"; item.msg = `${c.name}: ${c.score}/100, ${c.verdict}`; }
+    try {
+      if (item.kind === "bulk") {
+        const x = await bulkOne(r, item); people += x.found;
+        item.msg = `Found ${x.found} people, ${x.next} to screen next${x.skipped ? `, ${x.skipped} already fully screened` : ""}`;
+      } else {
+        const c = await screenOne(r, item); full++;
+        item.msg = `${c.name}: ${c.score}/100, ${c.verdict}`;
+      }
+      item.state = "ok";
+    }
     catch (e) { item.state = "err"; item.msg = e.message; }
     renderQueue();
   }
-  busy.screen = false; render();
-  const ok = queue.filter(q => q.state === "ok").length;
-  if (ok) toast(`Screened ${ok} profile${ok > 1 ? "s" : ""}. See the Shortlist tab.`);
+  busy.screen = false;
+  if (people && !full) listView = "pre"; else if (full) listView = "full";
+  render();
+  const parts = [];
+  if (people) parts.push(`pre-screened ${people} people`);
+  if (full) parts.push(`fully screened ${full} profile${full > 1 ? "s" : ""}`);
+  if (parts.length) toast(`Done: ${parts.join(" and ")}. See the Shortlist tab.`);
 }
 
 /* ---------- outreach ---------- */
@@ -538,9 +649,11 @@ const slug = s => String(s || "role").toLowerCase().replace(/[^a-z0-9]+/g, "-").
 function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function exportCSV(r) {
   const cs = sorted(r);
-  const cols = ["Rank", "Name", "Current title", "Current company", "Location", "Total years", "Relevant years", "Score", "Verdict", "Must-haves shown", "Must-haves not shown", "Why they fit", "Questions for call", "Knockouts", "LinkedIn", "Status", "Notes"];
-  const rows = cs.map((c, i) => [i + 1, c.name, c.currentTitle, c.currentCompany, c.location, c.totalYears, c.relevantYears, c.score, c.verdict,
-    c.mustHaves.filter(m => m.status !== "not_shown").map(m => m.skill).join("; "), c.mustHaves.filter(m => m.status === "not_shown").map(m => m.skill).join("; "),
+  cs.sort((a, b) => (a.stage === "pre") - (b.stage === "pre") || b.score - a.score);
+  const isShown = m => ["recent", "listed_or_old", "shown"].includes(m.status);
+  const cols = ["Rank", "Stage", "Name", "Current title", "Current company", "Location", "Total years", "Relevant years", "Score", "Verdict", "Must-haves shown", "Must-haves not shown", "Why they fit", "Questions for call", "Knockouts", "LinkedIn", "Status", "Notes"];
+  const rows = cs.map((c, i) => [i + 1, c.stage === "pre" ? "Pre-screened" : "Fully screened", c.name, c.currentTitle, c.currentCompany, c.location, c.totalYears ?? "", c.relevantYears ?? "", c.score, c.verdict,
+    c.mustHaves.filter(isShown).map(m => m.skill).join("; "), c.mustHaves.filter(m => !isShown(m)).map(m => m.skill).join("; "),
     c.fit, (c.concerns || []).join(" | "), (c.knockouts || []).join(" | "), c.linkedinUrl, c.status, c.notes]);
   download(`${slug(r.client)}-${slug(r.title)}-shortlist.csv`, "﻿" + [cols, ...rows].map(r => r.map(csvCell).join(",")).join("\n"), "text/csv");
 }
@@ -706,8 +819,19 @@ function viewScreen(r) {
   if (!r.req) return needReq(r, "Profiles are scored against the role's requirements.");
   return `<div class="stack">
     <section class="panel">
-      <h2>Add profiles</h2>
-      <p class="sub">Drop LinkedIn "Save to PDF" files (several at once is fine), or paste a profile's text below.</p>
+      <h2>1. Bulk pre-screen a results page</h2>
+      <p class="sub">The fastest way to cover lots of people. On a Recruiter Lite (or Google X-ray) results page, scroll to the bottom so every result loads, press Ctrl/Cmd+A then Ctrl/Cmd+C, and paste here. Everyone on the page gets a quick pre-score. Repeat for page 2, 3 and so on.</p>
+      <textarea id="pasteResults" rows="7" placeholder="Paste a whole search results page here"></textarea>
+      <div class="row">
+        <select id="resultsSource" aria-label="Where the results came from" style="width:auto"><option>LinkedIn Recruiter Lite</option><option>Google X-ray</option><option>Other</option></select>
+        <button class="btn primary" data-action="screen-bulk">Pre-screen everyone</button>
+        <button class="btn ghost small" data-action="example-results">Paste example results</button>
+      </div>
+    </section>
+    <div class="queue" id="queue"></div>
+    <section class="panel">
+      <h2>2. Fully screen the best ones</h2>
+      <p class="sub">For people marked "Screen next": open their profile, click More &rsaquo; Save to PDF, and drop the PDFs here (several at once is fine). Or paste a profile's text below.</p>
       <div class="drop" id="drop" tabindex="0" role="button" data-action="pick-pdfs">Drop profile PDFs here, or click to choose files</div>
       <input type="file" id="pdfFiles" accept=".pdf,application/pdf,.txt" multiple hidden>
       <label class="f">Or paste profile text <span class="hint">On the profile page: select all (Ctrl/Cmd+A), copy, paste here. One profile at a time.</span>
@@ -717,9 +841,8 @@ function viewScreen(r) {
         <button class="btn primary" data-action="screen-paste" ${busy.screen ? "disabled" : ""}>Screen pasted profile</button>
         <button class="btn ghost small" data-action="example-profile">Paste an example profile</button>
       </div>
-      <div class="queue" id="queue"></div>
     </section>
-    <div class="info">Scoring: must-have skills 40, relevant experience 25, title fit 15, domain 10, location 10, plus up to 5 for nice-to-haves. A skill missing from the profile becomes a question for the screening call, not a rejection, unless you marked it as a knockout.</div>
+    <div class="info"><b>Pre-score</b> uses only what the results page shows: must-haves 50, title 25, location 15, years 10. It's for triage, so a skill not in the snippet costs points but is never a rejection.<br><b>Full score</b>: must-have skills 40, relevant experience 25, title fit 15, domain 10, location 10, plus up to 5 for nice-to-haves. A skill missing from the profile becomes a question for the screening call unless you marked it as a knockout. When you fully screen someone who was pre-screened, their record is upgraded.</div>
   </div>`;
 }
 function renderQueue() {
@@ -729,32 +852,78 @@ function renderQueue() {
 
 function viewList(r) {
   if (!r.candidates.length) return `<div class="panel empty"><h2>No candidates yet</h2><p>Screen some profiles and they'll appear here, ranked by match score.</p><button class="btn primary" data-action="tab" data-tab="screen">Screen profiles</button></div>`;
-  const cs = sorted(r);
-  const counts = ["Strong", "Good", "Maybe", "No"].map(v => [v, cs.filter(c => c.verdict === v).length]);
+  const all = sorted(r), full = all.filter(c => c.stage !== "pre"), pre = all.filter(c => c.stage === "pre");
+  let v = listView || (full.length ? "full" : "pre");
+  if (v === "full" && !full.length) v = "pre";
+  if (v === "pre" && !pre.length) v = "full";
+  const cs = v === "full" ? full : pre;
+  const counts = (v === "full" ? ["Strong", "Good", "Maybe", "No"] : ["Screen next", "Maybe", "Skip"]).map(x => [x, cs.filter(c => c.verdict === x).length]);
   return `<div class="stack">
     <div class="row" style="justify-content:space-between">
-      <div class="row">${counts.map(([v, n]) => `<span class="pill ${v}">${v} ${n}</span>`).join("")}</div>
+      <div class="seg" role="tablist">
+        <button class="${v === "full" ? "on" : ""}" data-action="list-view" data-v="full">Fully screened (${full.length})</button>
+        <button class="${v === "pre" ? "on" : ""}" data-action="list-view" data-v="pre">Pre-screened (${pre.length})</button>
+      </div>
       <div class="row">
-        <button class="btn small" data-action="draft-all">Draft outreach for Strong and Good</button>
+        ${v === "full" ? `<button class="btn small" data-action="draft-all">Draft outreach for Strong and Good</button>` : ""}
         <button class="btn small primary" data-action="export-csv">Export CSV for client</button>
       </div>
     </div>
+    <div class="row">${counts.map(([x, n]) => `<span class="pill ${pillClass(x)}">${esc(x)} ${n}</span>`).join("")}</div>
+    ${v === "pre" ? `<div class="info">Pre-scores come from search results only. For "Screen next" people, open their profile, click More &rsaquo; Save to PDF and drop it into Screen profiles; they move to Fully screened with a full score.</div>` : ""}
+    ${!cs.length ? `<div class="panel empty"><p>No ${v === "full" ? "fully screened" : "pre-screened"} candidates yet.</p></div>` : `
     <div class="tablewrap"><table>
-      <thead><tr><th class="num">#</th><th>Candidate</th><th>Location</th><th class="num">Yrs (rel.)</th><th class="num">Score</th><th>Verdict</th><th>Status</th></tr></thead>
+      <thead><tr><th class="num">#</th><th>Candidate</th><th>Location</th><th class="num">${v === "full" ? "Yrs (rel.)" : "Yrs shown"}</th><th class="num">${v === "full" ? "Score" : "Pre-score"}</th><th>Verdict</th><th>Status</th></tr></thead>
       <tbody>
       ${cs.map((c, i) => `
         <tr class="cand ${openCand === c.id ? "open" : ""}" data-action="open-cand" data-id="${esc(c.id)}">
           <td class="num">${i + 1}</td>
           <td><div class="nm">${esc(c.name)}</div><div class="sm">${esc([c.currentTitle, c.currentCompany].filter(Boolean).join(" at "))}</div></td>
           <td class="sm">${esc(c.location)}</td>
-          <td class="num">${esc(c.totalYears)} <span class="sm">(${esc(c.relevantYears)})</span></td>
+          <td class="num">${c.stage === "pre" ? (c.totalYears == null ? '<span class="sm">not shown</span>' : esc(c.totalYears)) : `${esc(c.totalYears)} <span class="sm">(${esc(c.relevantYears)})</span>`}</td>
           <td><div class="score">${c.score}<span class="bar"><i style="width:${c.score}%"></i></span></div></td>
-          <td><span class="pill ${esc(c.verdict)}">${esc(c.verdict)}</span></td>
+          <td><span class="pill ${pillClass(c.verdict)}">${esc(c.verdict)}</span></td>
           <td><select data-status="${esc(c.id)}" aria-label="Status for ${esc(c.name)}">${STATUSES.map(s => `<option ${s === c.status ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></td>
         </tr>
-        ${openCand === c.id ? `<tr><td colspan="7" style="padding:0">${viewDetail(r, c)}</td></tr>` : ""}`).join("")}
+        ${openCand === c.id ? `<tr><td colspan="7" style="padding:0">${c.stage === "pre" ? viewPreDetail(r, c) : viewDetail(r, c)}</td></tr>` : ""}`).join("")}
       </tbody>
-    </table></div>
+    </table></div>`}
+  </div>`;
+}
+const pillClass = v => ({ "Screen next": "Strong", "Skip": "No" }[v] || v);
+
+function viewPreDetail(r, c) {
+  const q = [c.name, c.currentCompany].filter(Boolean).join(" ");
+  const link = c.linkedinUrl
+    ? `<a class="btn small" href="${esc(c.linkedinUrl)}" target="_blank" rel="noopener">Open LinkedIn profile</a>`
+    : `<a class="btn small" href="https://www.linkedin.com/search/results/people/?keywords=${esc(encodeURIComponent(q))}" target="_blank" rel="noopener">Find on LinkedIn</a>`;
+  return `<div class="detail">
+    ${c.knockouts?.length ? `<div class="ko">${esc(c.knockouts.join("; "))}</div>` : ""}
+    <div class="row">
+      ${link}
+      <span class="sm">${esc(c.source)} · ${esc(new Date(c.screenedAt).toLocaleString())}</span>
+      <span style="flex:1"></span>
+      <button class="btn small ghost danger" data-action="del-cand" data-id="${esc(c.id)}">Remove</button>
+    </div>
+    <div class="cols">
+      <div>
+        <h3>From the results page</h3>
+        <p style="margin:0 0 6px">${esc(c.headline || c.currentTitle)}</p>
+        <p class="sm" style="margin:0 0 12px">${esc(c.fit)}</p>
+        <h3>Must-haves</h3>
+        <div class="mh">${c.mustHaves.map(m => `<div><span class="tag ${esc(m.status)}">${m.status === "shown" ? "SHOWN" : "NOT IN SNIPPET"}</span><span><b>${esc(m.skill)}</b>${m.evidence ? ": " + esc(m.evidence) : ""}</span></div>`).join("")}</div>
+      </div>
+      <div>
+        <h3>Pre-score breakdown</h3>
+        <table class="bk">${c.breakdown.map(x => `<tr><td>${esc(x.d)}</td><td class="num"><b>${Math.round(x.s * 10) / 10}</b>/${x.max}</td></tr><tr><td colspan="2" class="sm">${esc(x.e)}</td></tr>`).join("")}</table>
+      </div>
+      <div>
+        <h3>Next step</h3>
+        <p class="sm" style="margin:0 0 12px">Open the profile, click More &rsaquo; Save to PDF, and drop it into Screen profiles for a full score.</p>
+        <h3>Notes</h3>
+        <textarea data-notes="${esc(c.id)}" rows="3" placeholder="Your notes">${esc(c.notes)}</textarea>
+      </div>
+    </div>
   </div>`;
 }
 
@@ -879,6 +1048,34 @@ Java development for a banking client's internal systems.
 
 Skills: Java, Spring Boot, Kafka, AWS, PostgreSQL, Redis, Microservices, Docker`;
 
+const EXAMPLE_RESULTS = `(Example search results for trying the app)
+Showing 1 - 25 of 1,240 results
+Save to project   Message
+
+Neha Kulkarni
+Senior Software Engineer at FinStack
+Pune, Maharashtra, India
+Experience: Senior Software Engineer, FinStack 2021 - Present · Software Engineer, TCS 2016 - 2021
+Skills: Java, Spring Boot, Kafka, AWS
+
+Rahul Deshpande
+Java Developer at CloudNine Solutions
+Bengaluru, Karnataka, India
+Experience: Java Developer, CloudNine Solutions 2020 - Present
+Skills: Java, Microservices, MySQL
+
+Sana Sheikh
+QA Automation Engineer at TestPro
+Pune, Maharashtra, India
+Experience: QA Automation Engineer, TestPro 2019 - Present
+Skills: Selenium, Java, TestNG
+
+Vikram Joshi
+Lead Backend Engineer at PayWave
+Pune, Maharashtra, India
+Experience: Lead Backend Engineer, PayWave 2019 - Present · Senior Developer, Infosys 2014 - 2019
+Skills: Kafka, AWS EKS, Java 17, PostgreSQL`;
+
 /* ---------- events ---------- */
 document.addEventListener("click", async e => {
   const el = e.target.closest("[data-action]"); if (!el) return;
@@ -918,6 +1115,15 @@ document.addEventListener("click", async e => {
     case "copy-q": copy($(`[data-q="${el.dataset.key}"]`).value); break;
     case "pick-pdfs": $("#pdfFiles").click(); break;
     case "example-profile": $("#pasteProfile").value = EXAMPLE_PROFILE; break;
+    case "example-results": $("#pasteResults").value = EXAMPLE_RESULTS; break;
+    case "screen-bulk": {
+      const t = $("#pasteResults").value.trim();
+      if (t.length < 150) { toast("Paste a whole results page: select all (Ctrl/Cmd+A) on the page, copy, paste."); return; }
+      const src = $("#resultsSource").value, parts = chunkText(t);
+      parts.forEach((p, i) => queue.push({ kind: "bulk", label: "Results paste" + (parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ""), text: p, source: src, state: "wait" }));
+      $("#pasteResults").value = ""; runQueue(); break;
+    }
+    case "list-view": listView = el.dataset.v; openCand = null; render(); break;
     case "screen-paste": {
       const t = $("#pasteProfile").value.trim();
       if (t.length < 80) { toast("Paste a full profile (experience section included)."); return; }

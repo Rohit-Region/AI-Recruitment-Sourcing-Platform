@@ -17,9 +17,9 @@ Prefer not to depend on the website? Download `shortlist-studio.html` from this 
 1. **New role**: paste the client's JD (or upload the PDF). The app pulls out must-haves, years, location.
 2. **Requirements**: fix anything it got wrong. Tick **Knockout** on skills that are non-negotiable.
 3. **Search**: copy the filters and boolean strings into LinkedIn Recruiter Lite. Start with **Balanced**.
-4. For each promising person on LinkedIn: **More > Save to PDF**.
-5. **Screen profiles**: drag all the PDFs in at once. Each gets a score out of 100 with reasons.
-6. **Shortlist**: ranked list, track status, open a candidate for the score breakdown, questions for the call, and outreach drafts. **Export CSV** to send the client.
+4. **Bulk pre-screen** (fast, covers lots of people): on each results page, scroll to the bottom so all results load, press Ctrl/Cmd+A, Ctrl/Cmd+C, and paste into **Screen profiles > Bulk pre-screen**. Everyone on the page (about 25) gets a quick pre-score. Repeat for page 2, 3 and so on. Google X-ray result pages work the same way.
+5. **Fully screen the best**: for people marked **Screen next**, open their profile, click **More > Save to PDF**, and drag the PDFs into **Fully screen**. Each gets a full score out of 100 with reasons, and moves from Pre-screened to Fully screened.
+6. **Shortlist**: switch between **Fully screened** and **Pre-screened**, track status, open a candidate for the score breakdown, questions for the call, and outreach drafts. **Export CSV** to send the client.
 
 ## Good to know
 
