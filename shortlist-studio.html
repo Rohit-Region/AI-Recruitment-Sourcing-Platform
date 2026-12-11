@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shortlist Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: roles rail on the left, working area with tabs on the right; stacks on phones. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --surface-2: #eef0f4; --fg: #171a21; --muted: #5d6474;
+  --line: #dde1e8; --accent: #2f4bd8; --accent-fg: #ffffff; --accent-soft: #e6eaff;
+  --good: #1b7f4b; --good-soft: #e1f4ea; --warn: #9a6200; --warn-soft: #fbf0d9; --bad: #b4232f; --bad-soft: #fbe4e6;
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --r: 8px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101218; --surface: #181b23; --surface-2: #20242e; --fg: #e8eaf0; --muted: #9aa1b2;
+    --line: #2c313d; --accent: #7d92ff; --accent-fg: #0d1022; --accent-soft: #232a4d;
+    --good: #5cd197; --good-soft: #15301f; --warn: #f0b752; --warn-soft: #33270f; --bad: #ff7c86; --bad-soft: #3a1a1e;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font-ui); }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; line-height: 1.25; text-wrap: balance; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px max(16px, 2vw); border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+.brand { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; color: var(--accent-fg); font-size: 12px; font-weight: 700; }
+.topbar .spacer { flex: 1; }
+
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 12px; border-radius: var(--r); cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.small { padding: 4px 9px; font-size: 13px; }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn.danger { color: var(--bad); }
+.btn[disabled] { opacity: .55; cursor: progress; }
+
+.app { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: calc(100vh - 53px); }
+.rail { border-right: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--surface); }
+.rail h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.role-list { display: flex; flex-direction: column; gap: 4px; }
+.role-item { text-align: left; border: 1px solid transparent; background: transparent; border-radius: var(--r); padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.role-item:hover { background: var(--surface-2); }
+.role-item.active { background: var(--accent-soft); border-color: var(--accent); }
+.role-item .t { font-weight: 600; }
+.role-item .s { font-size: 12px; color: var(--muted); }
+
+.main { padding: 20px max(16px, 2.5vw) 48px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.role-head { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.role-head h1 { font-size: 22px; letter-spacing: -0.015em; }
+.role-head .meta { color: var(--muted); font-size: 13px; }
+.role-head .grow { flex: 1; min-width: 200px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { border: 0; background: none; padding: 9px 14px; cursor: pointer; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tab.active { color: var(--fg); border-color: var(--accent); }
+.tab .count { font-size: 11px; background: var(--surface-2); padding: 1px 7px; border-radius: 99px; margin-left: 4px; color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel h2 { font-size: 16px; }
+.panel .sub { color: var(--muted); margin: -8px 0 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; min-width: 0; }
+label.f > span.hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+input[type=text], input[type=number], input[type=password], select, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; width: 100%; min-width: 0; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--fg); }
+textarea { resize: vertical; min-height: 80px; line-height: 1.45; }
+textarea.code, .code { font-family: var(--font-mono); font-size: 12.5px; }
+.empty { text-align: center; padding: 36px 16px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.empty h2 { color: var(--fg); font-size: 18px; }
+
+.mh-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; gap: 8px; align-items: center; }
+.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.note { background: var(--warn-soft); color: var(--fg); border-radius: var(--r); padding: 10px 12px; font-size: 13px; }
+.note b { color: var(--warn); }
+.note ul { margin: 4px 0 0; padding-left: 18px; }
+.info { background: var(--accent-soft); border-radius: var(--r); padding: 10px 12px; font-size: 13px; }
+
+.qcard { border: 1px solid var(--line); border-radius: var(--r); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); min-width: 0; }
+.qcard .qh { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qcard .qh b { font-size: 13px; }
+.qcard .qh .d { color: var(--muted); font-size: 12px; }
+.qcard textarea { min-height: 64px; background: var(--surface); }
+.lint { font-size: 12px; color: var(--warn); }
+.kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); font-weight: 600; }
+.kv dd { margin: 0; font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+ul.tips { margin: 0; padding-left: 18px; font-size: 13px; }
+
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.queue { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.queue .qi { display: flex; gap: 8px; align-items: center; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.run { background: var(--accent); animation: pulse 1s infinite; }
+.dot.ok { background: var(--good); }
+.dot.err { background: var(--bad); }
+@keyframes pulse { 50% { opacity: .3; } }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.cand { cursor: pointer; }
+tr.cand:hover td { background: var(--surface-2); }
+tr.open td { background: var(--accent-soft); }
+.nm { font-weight: 600; }
+.sm { color: var(--muted); font-size: 12px; }
+.score { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-variant-numeric: tabular-nums; font-weight: 700; }
+.bar { width: 56px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill.Strong { background: var(--good-soft); color: var(--good); }
+.pill.Good { background: var(--accent-soft); color: var(--accent); }
+.pill.Maybe { background: var(--warn-soft); color: var(--warn); }
+.pill.No { background: var(--bad-soft); color: var(--bad); }
+td select { padding: 4px 6px; font-size: 12.5px; width: auto; }
+
+.detail { padding: 16px; display: flex; flex-direction: column; gap: 14px; background: var(--bg); }
+.detail .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.detail h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
+.bk { width: 100%; font-size: 13px; }
+.bk td { padding: 6px 8px; background: var(--surface); }
+.mh { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.mh div { display: flex; gap: 8px; }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; flex: none; height: fit-content; }
+.tag.recent { background: var(--good-soft); color: var(--good); }
+.tag.listed_or_old { background: var(--warn-soft); color: var(--warn); }
+.tag.not_shown { background: var(--bad-soft); color: var(--bad); }
+.ko { background: var(--bad-soft); color: var(--bad); padding: 8px 12px; border-radius: var(--r); font-weight: 600; font-size: 13px; }
+.out { display: flex; flex-direction: column; gap: 10px; }
+.chars { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chars.over { color: var(--bad); font-weight: 700; }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--surface); color: var(--fg); width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(10 12 20 / .45); }
+dialog .dh { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+dialog .db { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+dialog .df { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
+ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: var(--r); font-size: 13px; max-width: calc(100vw - 32px); z-index: 50; box-shadow: 0 6px 24px rgb(0 0 0 / .2); }
+.spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; animation: sp .7s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin, .dot.run { animation: none; } }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .rail { border-right: 0; border-bottom: 1px solid var(--line); }
+  .role-list { flex-direction: row; overflow-x: auto; }
+  .role-item { min-width: 160px; }
+  .mh-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .mh-row input:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .kv { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">SS</span>Shortlist Studio</div>
+  <div class="spacer"></div>
+  <button class="btn small ghost" data-action="export-backup" title="Save all roles and candidates to a file">Backup</button>
+  <button class="btn small ghost" data-action="import-backup" title="Restore from a backup file">Restore</button>
+  <button class="btn small" data-action="settings">Settings</button>
+  <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+</header>
+<div class="app">
+  <aside class="rail" id="rail"></aside>
+  <main class="main" id="main"></main>
+</div>
+
+<dialog id="settingsDlg">
+  <div class="dh"><h2>Settings</h2><button class="btn small ghost" data-action="close-settings" aria-label="Close">Close</button></div>
+  <div class="db">
+    <div class="info">
+      <b>Free Gemini API key</b>
+      <ol class="steps">
+        <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with a Google account.</li>
+        <li>Click <b>Create API key</b> and copy it.</li>
+        <li>Paste it below and click <b>Test and save</b>.</li>
+      </ol>
+    </div>
+    <label class="f">Gemini API key
+      <input type="password" id="apiKey" autocomplete="off" placeholder="AIza...">
+      <span class="hint">Saved only in this browser on this computer.</span>
+    </label>
+    <label class="f">Model
+      <select id="model"></select>
+      <span class="hint">A "flash" model is fast and inside the free quota. The list fills in after a successful test.</span>
+    </label>
+    <label class="f">Your name (for outreach drafts)
+      <input type="text" id="recruiterName" placeholder="e.g. Priya">
+    </label>
+    <div class="note"><b>Privacy:</b> on Google's free tier, text you send (JDs and candidate profiles) may be used by Google to improve its products. Don't paste anything a client has asked you to keep confidential.</div>
+    <div id="settingsMsg" class="sm"></div>
+  </div>
+  <div class="df">
+    <button class="btn" data-action="close-settings">Cancel</button>
+    <button class="btn primary" data-action="test-key">Test and save</button>
+  </div>
+</dialog>
+
+<dialog id="roleDlg">
+  <div class="dh"><h2>New role</h2><button class="btn small ghost" data-action="close-role" aria-label="Close">Close</button></div>
+  <div class="db">
+    <div class="grid2">
+      <label class="f">Client <input type="text" id="nrClient" placeholder="e.g. Acme Fintech"></label>
+      <label class="f">Role title <span class="hint">Optional; read from the JD if empty</span><input type="text" id="nrTitle" placeholder="e.g. Senior Backend Engineer"></label>
+    </div>
+    <label class="f">Job description <span class="hint">Paste the full JD, or upload a PDF / text file</span>
+      <textarea id="nrJD" rows="10" placeholder="Paste the JD here"></textarea>
+    </label>
+    <div class="row">
+      <button class="btn small" data-action="jd-file">Upload JD file</button>
+      <button class="btn small ghost" data-action="example-jd">Use an example JD</button>
+      <input type="file" id="jdFile" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
+      <span class="sm" id="jdFileName"></span>
+    </div>
+  </div>
+  <div class="df">
+    <button class="btn" data-action="close-role">Cancel</button>
+    <button class="btn primary" data-action="create-role">Create and analyze</button>
+  </div>
+</dialog>
+
+<div id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ---------- state ---------- */
+const STORE = "shortlist-studio-v1";
+const STATUSES = ["To contact", "Contacted", "Replied", "Interested", "Submitted to client", "Not interested", "Rejected"];
+const DEFAULT_MODEL = "gemini-2.5-flash";
+let S = loadState();
+let openCand = null;            // candidate id expanded in shortlist
+let busy = {};                  // operation flags
+let queue = [];                 // screening queue (transient)
+let pendingJDFile = null;       // {name, mime, b64}
+
+function loadState() {
+  try {
+    const j = JSON.parse(localStorage.getItem(STORE));
+    if (j && Array.isArray(j.roles)) return j;
+  } catch (e) {}
+  return { settings: { apiKey: "", model: DEFAULT_MODEL, recruiterName: "" }, roles: [], activeRoleId: null, tab: "req" };
+}
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(S)); }
+  catch (e) { if (!save.warned) { save.warned = true; toast("Couldn't save: browser storage is full or blocked. Click Backup to keep a copy.", 8000); } }
+}
+const role = () => S.roles.find(r => r.id === S.activeRoleId);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const list = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0));
+let toastTimer;
+function toast(msg, ms = 4000) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+
+/* ---------- Gemini ---------- */
+const T = { S: { type: "STRING" }, N: { type: "NUMBER" }, B: { type: "BOOLEAN" } };
+const A = items => ({ type: "ARRAY", items });
+const O = props => ({ type: "OBJECT", properties: props, required: Object.keys(props) });
+
+async function ai(parts, schema, system) {
+  const { apiKey, model } = S.settings;
+  if (!apiKey) { openSettings(); throw new Error("Add your free Gemini API key in Settings first."); }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_MODEL)}:generateContent`;
+  const body = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema }
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error("Can't reach Gemini. Check the internet connection."); }
+    let data = {}; try { data = await res.json(); } catch (e) {}
+    if ((res.status === 429 || res.status === 503 || res.status === 500) && attempt < 2) {
+      const wait = 15 * (attempt + 1);
+      toast(`Gemini is busy or at the free-tier limit. Retrying in ${wait}s.`, wait * 1000);
+      await sleep(wait * 1000); continue;
+    }
+    if (res.status === 429) throw new Error("Free-tier limit reached. Wait a minute (or until tomorrow for the daily limit) and try again.");
+    if (res.status === 400 && /API key/i.test(data.error?.message || "")) throw new Error("Gemini rejected the API key. Check it in Settings.");
+    if (res.status === 404) throw new Error(`Model "${model}" isn't available. Pick another model in Settings.`);
+    if (!res.ok) throw new Error(data.error?.message || `Gemini error ${res.status}`);
+    const c = data.candidates?.[0];
+    const text = (c?.content?.parts || []).map(p => p.text || "").join("");
+    if (!text) throw new Error(c?.finishReason === "SAFETY" ? "Gemini declined to process this text." : "Gemini returned an empty answer. Try again.");
+    try { return JSON.parse(text); }
+    catch (e) {
+      const m = text.match(/\{[\s\S]*\}/);
+      if (m) { try { return JSON.parse(m[0]); } catch (e2) {} }
+      throw new Error("Couldn't read Gemini's answer. Try again.");
+    }
+  }
+}
+
+const FAIR = `Fairness rules: judge only job-relevant evidence. Never use or infer age (including from graduation years), gender, ethnicity, nationality, religion, marital or family status, disability, photo or name. Do not penalize career gaps by themselves.`;
+
+/* ---------- JD parsing ---------- */
+const REQ_SCHEMA = O({
+  title: T.S, seniority: T.S, titleSynonyms: A(T.S),
+  mustHaves: A(O({ skill: T.S, synonyms: A(T.S) })),
+  niceToHaves: A(T.S), minYears: T.N, maxYears: T.N, maxYearsAssumed: T.B,
+  location: T.S, workMode: T.S, domain: T.S, targetCompanies: A(T.S), exclusions: A(T.S), ambiguities: A(T.S)
+});
+const REQ_SYS = `You are an expert technical recruiter. Parse the job description into structured sourcing requirements.
+- title: normalized job title. seniority: e.g. Junior, Mid, Senior, Lead, Principal, Manager.
+- titleSynonyms: 3 to 6 titles people actually use on LinkedIn profiles for this job.
+- mustHaves: the 3 to 6 true must-have skills only (JDs over-list; move the rest to niceToHaves). Each with synonyms and abbreviations people write on profiles (e.g. Kubernetes: K8s, EKS, AKS, GKE).
+- minYears / maxYears: total years required. If the JD gives only a minimum, set maxYears = minYears + 6 and maxYearsAssumed = true. If no years are stated, infer from seniority and add an ambiguity.
+- location: city/region or "" ; workMode: Onsite, Hybrid, Remote or "".
+- domain: industry if it matters (e.g. Fintech), else "".
+- targetCompanies: 3 to 8 companies with similar talent worth sourcing from (suggestions), excluding the hiring company.
+- exclusions: e.g. the hiring company itself, or staffing agencies if the JD prefers product companies.
+- ambiguities: anything unclear that would change the search. Empty array if none.
+Return JSON only.`;
+
+async function analyzeRole(r) {
+  busy.analyze = true; render();
+  try {
+    const parts = r.jdFile ? [{ inline_data: { mime_type: r.jdFile.mime, data: r.jdFile.b64 } }, { text: "Parse this job description." }]
+                           : [{ text: "Job description:\n\n" + r.jdText }];
+    const req = await ai(parts, REQ_SCHEMA, REQ_SYS);
+    req.mustHaves = (req.mustHaves || []).map(m => ({ skill: m.skill, synonyms: m.synonyms || [], knockout: false }));
+    r.req = req;
+    if (!r.titleManual && req.title) r.title = req.title;
+    delete r.jdFile; // keep storage small; text version stays if pasted
+    r.searchesStale = true;
+    save(); toast("Requirements ready. Check them, then build the searches.");
+  } catch (e) { toast(e.message, 7000); }
+  busy.analyze = false; render();
+}
+
+/* ---------- searches ---------- */
+const SEARCH_SCHEMA = O({
+  titlesFilter: T.S, locationFilter: T.S, yearsFilter: T.S, skillsFilter: A(T.S), companiesFilter: T.S, excludeCompanies: T.S,
+  strict: T.S, balanced: T.S, broad: T.S, xray1: T.S, xray2: T.S, tooMany: A(T.S), tooFew: A(T.S)
+});
+const SEARCH_SYS = `You write LinkedIn Recruiter Lite searches for a recruiter.
+LinkedIn boolean rules (must follow): operators AND, OR, NOT in UPPERCASE; exact phrases in straight double quotes; group every OR list in parentheses; NO wildcards (*); NO + or - shorthand.
+Produce:
+- titlesFilter: boolean string for the Job titles filter using the title and synonyms (also include Lead/Staff/Principal variants if senior).
+- locationFilter: what to type in Locations, with a suggested radius. yearsFilter: e.g. "6 to 12".
+- skillsFilter: at most 2 anchor skills for the Skills filter.
+- companiesFilter: boolean of target companies for the Companies filter (current or past). excludeCompanies: companies to exclude (the client, agencies) or "".
+- strict: keyword string with every must-have group (each group = skill OR its synonyms) plus NOT exclusions (e.g. intern, trainee, recruiter, "talent acquisition").
+- balanced: the 2 to 3 most important must-have groups plus exclusions. broad: one anchor skill group plus exclusions.
+Keep keyword strings under 400 characters. Do not repeat titles inside keyword strings (titles go in the filter).
+- xray1, xray2: Google X-ray searches starting with site:linkedin.com/in, using OR in uppercase, quotes, the location in quotes, and -jobs -recruiter style exclusions.
+- tooMany: 3 specific tweaks if results are in the thousands. tooFew: 3 specific tweaks if under 30 results.
+Return JSON only.`;
+
+function fixQuotes(s) { return String(s || "").replace(/[“”„″]/g, '"').replace(/[‘’]/g, "'"); }
+function lintBoolean(s, google) {
+  const issues = [];
+  const unq = String(s).replace(/"[^"]*"/g, "");
+  if (/\s(and|or|not)\s/.test(unq)) issues.push("lowercase and/or/not is read as a keyword; use uppercase");
+  if (/\*/.test(unq)) issues.push("LinkedIn doesn't support * wildcards");
+  if (!google && /(^|\s)[+-]\w/.test(unq)) issues.push("use AND / NOT instead of + / -");
+  if ((s.match(/"/g) || []).length % 2) issues.push("unbalanced quotes");
+  let d = 0; for (const ch of unq) { if (ch === "(") d++; if (ch === ")") d--; if (d < 0) break; }
+  if (d !== 0) issues.push("unbalanced parentheses");
+  return issues;
+}
+
+async function buildSearches(r) {
+  busy.search = true; render();
+  try {
+    const out = await ai([{ text: "Requirements (JSON):\n" + JSON.stringify(reqForAI(r.req)) + (r.client ? `\nHiring company (exclude): ${r.client}` : "") }], SEARCH_SCHEMA, SEARCH_SYS);
+    for (const k of ["titlesFilter", "companiesFilter", "excludeCompanies", "strict", "balanced", "broad", "xray1", "xray2"]) out[k] = fixQuotes(out[k]);
+    r.searches = out; r.searchesStale = false; save();
+  } catch (e) { toast(e.message, 7000); }
+  busy.search = false; render();
+}
+function reqForAI(q) {
+  return { ...q, mustHaves: q.mustHaves.map(m => ({ skill: m.skill, synonyms: m.synonyms, nonNegotiable: !!m.knockout })) };
+}
+
+/* ---------- screening ---------- */
+const DIM = O({ score: T.N, evidence: T.S });
+const SCREEN_SCHEMA = O({
+  name: T.S, currentTitle: T.S, currentCompany: T.S, location: T.S, linkedinUrl: T.S,
+  totalYears: T.N, relevantYears: T.N, yearsNote: T.S,
+  mustHaves: A(O({ skill: T.S, status: { type: "STRING", enum: ["recent", "listed_or_old", "not_shown"] }, evidence: T.S })),
+  titleFit: DIM, domainFit: DIM, locationFit: DIM, niceToHaveBonus: DIM,
+  fit: T.S, concerns: A(T.S)
+});
+const SCREEN_SYS = `You screen a candidate's LinkedIn profile against a role for a recruiter. ${FAIR}
+Extract name, current title, current company, location and LinkedIn URL ("" if absent).
+Years: compute from dated positions, not the headline. Merge overlapping roles; exclude internships unless the role is entry-level. totalYears = all professional experience; relevantYears = only roles whose work matches the target role. Round to one decimal. yearsNote: one line on what you counted.
+mustHaves: one entry per required must-have, in the SAME ORDER as given. status "recent" = used with context in a role in the last 3 years; "listed_or_old" = only in the Skills list, or used more than 3 years ago; "not_shown" = not on the profile (profiles are incomplete, so this is not proof they lack it). evidence = short quote or role reference.
+titleFit (0-15): 15 if current title is the target role or a direct synonym at the right level; 8 if adjacent or one level off; 0 if a different function.
+domainFit (0-10): 10 if worked in the role's domain or no domain is required; 5 if related; 0 otherwise.
+locationFit (0-10): 10 if in the location or the role is remote; 5 if nearby or open to relocate; 0 if clearly incompatible; 10 if the role has no location.
+niceToHaveBonus (0-5): for nice-to-have skills shown.
+Every evidence field cites the profile. fit: 2 sentences on why they fit. concerns: phrased as questions for a screening call (e.g. "Kafka not shown: ask if they used it at X").
+Return JSON only.`;
+
+function scoreCandidate(r, a) {
+  const q = r.req, n = q.mustHaves.length || 1;
+  const per = 40 / n;
+  const mh = q.mustHaves.map((m, i) => {
+    const hit = (a.mustHaves || []).find(x => (x.skill || "").toLowerCase() === m.skill.toLowerCase()) || (a.mustHaves || [])[i] || { status: "not_shown", evidence: "" };
+    return { skill: m.skill, knockout: !!m.knockout, status: hit.status, evidence: hit.evidence || "" };
+  });
+  const skills = mh.reduce((s, m) => s + (m.status === "recent" ? per : m.status === "listed_or_old" ? per / 2 : 0), 0);
+  const rel = Number(a.relevantYears) || 0, min = Number(q.minYears) || 0, max = Number(q.maxYears) || 0;
+  let exp = 25 - 5 * Math.max(0, min - rel);
+  if (max > 0) exp -= Math.min(10, 3 * Math.max(0, rel - max));
+  exp = clamp(exp, 0, 25);
+  const title = clamp(a.titleFit?.score, 0, 15), domain = clamp(a.domainFit?.score, 0, 10), loc = clamp(a.locationFit?.score, 0, 10), bonus = clamp(a.niceToHaveBonus?.score, 0, 5);
+  const score = Math.round(Math.min(100, skills + exp + title + domain + loc + bonus));
+  const ko = [];
+  mh.filter(m => m.knockout && m.status === "not_shown").forEach(m => ko.push(`Non-negotiable "${m.skill}" not shown`));
+  if (min > 0 && rel < min - 2) ko.push(`${rel} relevant years, more than 2 below the ${min} minimum`);
+  if (loc === 0 && !/remote/i.test(q.workMode || "")) ko.push("Location incompatible and role isn't remote");
+  const verdict = ko.length ? "No" : score >= 80 ? "Strong" : score >= 65 ? "Good" : score >= 50 ? "Maybe" : "No";
+  return {
+    score, verdict, knockouts: ko, mustHaves: mh,
+    breakdown: [
+      { d: "Must-have skills", s: skills, max: 40, e: mh.map(m => `${m.skill}: ${m.status.replace(/_/g, " ")}`).join("; ") },
+      { d: "Relevant experience", s: exp, max: 25, e: `${rel} relevant yrs vs ${min}${max ? "-" + max : "+"} required. ${a.yearsNote || ""}` },
+      { d: "Title and seniority", s: title, max: 15, e: a.titleFit?.evidence || "" },
+      { d: "Domain", s: domain, max: 10, e: a.domainFit?.evidence || "" },
+      { d: "Location", s: loc, max: 10, e: a.locationFit?.evidence || "" },
+      { d: "Nice-to-have bonus", s: bonus, max: 5, e: a.niceToHaveBonus?.evidence || "" }
+    ]
+  };
+}
+
+async function screenOne(r, item) {
+  const parts = item.b64
+    ? [{ inline_data: { mime_type: item.mime, data: item.b64 } }, { text: "Screen this profile." }]
+    : [{ text: "Candidate profile:\n\n" + item.text }];
+  parts.unshift({ text: "Role requirements (JSON):\n" + JSON.stringify(reqForAI(r.req)) + "\n\n" });
+  const a = await ai(parts, SCREEN_SCHEMA, SCREEN_SYS);
+  const sc = scoreCandidate(r, a);
+  const existing = r.candidates.find(c => c.name && a.name && c.name.toLowerCase() === a.name.toLowerCase());
+  const cand = {
+    id: existing?.id || uid(), name: a.name || item.label, currentTitle: a.currentTitle, currentCompany: a.currentCompany,
+    location: a.location, linkedinUrl: /^https:\/\//.test(a.linkedinUrl || "") ? a.linkedinUrl : (a.linkedinUrl ? "https://" + a.linkedinUrl.replace(/^\/+/, "") : ""),
+    totalYears: Number(a.totalYears) || 0, relevantYears: Number(a.relevantYears) || 0,
+    fit: a.fit, concerns: a.concerns || [], ...sc,
+    status: existing?.status || "To contact", notes: existing?.notes || "", outreach: existing?.outreach || null,
+    profileText: item.text || existing?.profileText || "", source: item.b64 ? "PDF: " + item.label : "Pasted text", screenedAt: new Date().toISOString()
+  };
+  if (existing) Object.assign(existing, cand); else r.candidates.push(cand);
+  save();
+  return cand;
+}
+
+async function runQueue() {
+  const r = role(); if (!r || busy.screen) return;
+  busy.screen = true; render();
+  for (const item of queue) {
+    if (item.state !== "wait") continue;
+    item.state = "run"; renderQueue();
+    try { const c = await screenOne(r, item); item.state = "ok"; item.msg = `${c.name}: ${c.score}/100, ${c.verdict}`; }
+    catch (e) { item.state = "err"; item.msg = e.message; }
+    renderQueue();
+  }
+  busy.screen = false; render();
+  const ok = queue.filter(q => q.state === "ok").length;
+  if (ok) toast(`Screened ${ok} profile${ok > 1 ? "s" : ""}. See the Shortlist tab.`);
+}
+
+/* ---------- outreach ---------- */
+const OUT_SCHEMA = O({ connection: T.S, subject: T.S, body: T.S, followup: T.S });
+const OUT_SYS = `You write recruiter outreach for LinkedIn. ${FAIR}
+- connection: connection request note under 280 characters, with one specific hook from the candidate's profile; no buzzwords, no emojis.
+- subject: InMail subject under 60 characters.
+- body: InMail under 120 words: the hook, why the role fits THEM, two or three concrete selling points from the role details only, and a low-friction ask like "Open to a 15-minute call this week?". Sign with the recruiter's name if given.
+- followup: two-line nudge for 5 to 7 days later.
+Never invent facts about the role or client (salary, perks, team size). If a useful detail is missing, write a placeholder like [fill in: salary range].
+Return JSON only.`;
+async function draftOutreach(r, c) {
+  busy["out-" + c.id] = true; render();
+  try {
+    const ctx = { role: { title: r.req?.title || r.title, client: r.client || "(confidential client)", location: r.req?.location, workMode: r.req?.workMode, domain: r.req?.domain, mustHaves: r.req?.mustHaves.map(m => m.skill), jdExcerpt: (r.jdText || "").slice(0, 2500) },
+      candidate: { name: c.name, currentTitle: c.currentTitle, currentCompany: c.currentCompany, location: c.location, fit: c.fit, evidence: c.mustHaves.filter(m => m.status !== "not_shown").map(m => `${m.skill}: ${m.evidence}`) },
+      recruiterName: S.settings.recruiterName || "" };
+    c.outreach = await ai([{ text: JSON.stringify(ctx) }], OUT_SCHEMA, OUT_SYS);
+    save();
+  } catch (e) { toast(e.message, 7000); }
+  delete busy["out-" + c.id]; render();
+}
+
+/* ---------- files ---------- */
+function readB64(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).split(",")[1]);
+    fr.onerror = () => rej(new Error("Couldn't read " + file.name));
+    fr.readAsDataURL(file);
+  });
+}
+async function fileToItem(file) {
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    if (file.size > 15 * 1024 * 1024) throw new Error(file.name + " is over 15 MB");
+    return { label: file.name.replace(/\.pdf$/i, ""), mime: "application/pdf", b64: await readB64(file) };
+  }
+  return { label: file.name, text: await file.text() };
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch (e) {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Copied"); } catch (e2) { toast("Select the text and press Ctrl+C / Cmd+C"); }
+    ta.remove();
+  }
+}
+const slug = s => String(s || "role").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function exportCSV(r) {
+  const cs = sorted(r);
+  const cols = ["Rank", "Name", "Current title", "Current company", "Location", "Total years", "Relevant years", "Score", "Verdict", "Must-haves shown", "Must-haves not shown", "Why they fit", "Questions for call", "Knockouts", "LinkedIn", "Status", "Notes"];
+  const rows = cs.map((c, i) => [i + 1, c.name, c.currentTitle, c.currentCompany, c.location, c.totalYears, c.relevantYears, c.score, c.verdict,
+    c.mustHaves.filter(m => m.status !== "not_shown").map(m => m.skill).join("; "), c.mustHaves.filter(m => m.status === "not_shown").map(m => m.skill).join("; "),
+    c.fit, (c.concerns || []).join(" | "), (c.knockouts || []).join(" | "), c.linkedinUrl, c.status, c.notes]);
+  download(`${slug(r.client)}-${slug(r.title)}-shortlist.csv`, "﻿" + [cols, ...rows].map(r => r.map(csvCell).join(",")).join("\n"), "text/csv");
+}
+const sorted = r => [...r.candidates].sort((a, b) => b.score - a.score);
+
+/* ---------- rendering ---------- */
+function render() { renderRail(); renderMain(); }
+
+function renderRail() {
+  const roles = [...S.roles].sort((a, b) => (b.created || "").localeCompare(a.created || ""));
+  $("#rail").innerHTML = `
+    <button class="btn primary" data-action="new-role">+ New role</button>
+    <h2>Roles</h2>
+    <div class="role-list">
+      ${roles.length ? roles.map(r => `
+        <button class="role-item ${r.id === S.activeRoleId ? "active" : ""}" data-action="pick-role" data-id="${esc(r.id)}">
+          <span class="t">${esc(r.title || "Untitled role")}</span>
+          <span class="s">${esc(r.client || "No client")} · ${r.candidates.length} candidate${r.candidates.length === 1 ? "" : "s"}</span>
+        </button>`).join("") : `<p class="sm">No roles yet. Click <b>New role</b> and paste a JD.</p>`}
+    </div>`;
+}
+
+function renderMain() {
+  const m = $("#main"), r = role();
+  if (!S.settings.apiKey && !S.roles.length) {
+    m.innerHTML = `<div class="panel empty">
+      <h2>Find the right people for every JD</h2>
+      <p style="max-width:60ch">Paste a job description and Shortlist Studio pulls out the real requirements, writes your LinkedIn Recruiter Lite searches, scores the profiles you find against the role, and drafts the outreach.</p>
+      <ol class="steps" style="text-align:left">
+        <li>Get a free Gemini API key (about one minute, no card).</li>
+        <li>Create a role from a JD.</li>
+        <li>Search LinkedIn with the generated strings, save promising profiles as PDF, and drop them in.</li>
+      </ol>
+      <button class="btn primary" data-action="settings">Set up the free API key</button>
+    </div>`;
+    return;
+  }
+  if (!r) {
+    m.innerHTML = `<div class="panel empty"><h2>No role selected</h2><p>Create a role from a job description to get started.</p><button class="btn primary" data-action="new-role">+ New role</button></div>`;
+    return;
+  }
+  const tab = S.tab || "req";
+  const tabs = [["req", "Requirements"], ["search", "Search"], ["screen", "Screen profiles"], ["list", "Shortlist", r.candidates.length]];
+  m.innerHTML = `
+    <div class="role-head">
+      <div class="grow">
+        <h1>${esc(r.title || "Untitled role")}</h1>
+        <div class="meta">${esc(r.client || "No client")} · created ${esc(new Date(r.created).toLocaleDateString())}</div>
+      </div>
+      <button class="btn small danger" data-action="delete-role">Delete role</button>
+    </div>
+    <nav class="tabs" role="tablist">
+      ${tabs.map(([k, l, n]) => `<button class="tab ${tab === k ? "active" : ""}" role="tab" data-action="tab" data-tab="${k}">${l}${n !== undefined ? `<span class="count">${n}</span>` : ""}</button>`).join("")}
+    </nav>
+    <div id="tabBody">${tab === "req" ? viewReq(r) : tab === "search" ? viewSearch(r) : tab === "screen" ? viewScreen(r) : viewList(r)}</div>`;
+  if (tab === "screen") renderQueue();
+}
+
+function needReq(r, what) {
+  if (busy.analyze) return `<div class="panel empty"><span class="spin"></span><p>Reading the JD and pulling out the requirements...</p></div>`;
+  return `<div class="panel empty"><h2>Requirements needed first</h2><p>${what}</p><button class="btn primary" data-action="analyze">Analyze the JD</button></div>`;
+}
+
+function viewReq(r) {
+  if (!r.req) return needReq(r, "Analyze the JD to pull out must-haves, experience and location.");
+  const q = r.req;
+  return `<div class="stack">
+    ${q.ambiguities?.length ? `<div class="note"><b>Check with the client:</b><ul>${q.ambiguities.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
+    <section class="panel">
+      <h2>Role</h2>
+      <div class="grid2">
+        <label class="f">Title <input type="text" data-req="title" value="${esc(q.title)}"></label>
+        <label class="f">Seniority <input type="text" data-req="seniority" value="${esc(q.seniority)}"></label>
+      </div>
+      <label class="f">Title synonyms <span class="hint">Comma separated; used in the Job titles filter</span><input type="text" data-req="titleSynonyms" data-list value="${esc((q.titleSynonyms || []).join(", "))}"></label>
+    </section>
+    <section class="panel">
+      <h2>Must-have skills</h2>
+      <p class="sub">Keep these to the 3 to 6 that really matter. Tick <b>Knockout</b> for anything non-negotiable: candidates without it are marked No.</p>
+      ${q.mustHaves.map((m, i) => `<div class="mh-row">
+        <input type="text" aria-label="Skill" data-mh="${i}" data-k="skill" value="${esc(m.skill)}">
+        <input type="text" aria-label="Synonyms" data-mh="${i}" data-k="synonyms" value="${esc((m.synonyms || []).join(", "))}" placeholder="Synonyms, comma separated">
+        <label class="chk"><input type="checkbox" data-mh="${i}" data-k="knockout" ${m.knockout ? "checked" : ""}> Knockout</label>
+        <button class="btn small ghost danger" data-action="del-mh" data-i="${i}" aria-label="Remove ${esc(m.skill)}">Remove</button>
+      </div>`).join("")}
+      <div><button class="btn small" data-action="add-mh">+ Add must-have</button></div>
+      <label class="f">Nice-to-have skills <span class="hint">Comma separated; worth up to 5 bonus points</span><input type="text" data-req="niceToHaves" data-list value="${esc((q.niceToHaves || []).join(", "))}"></label>
+    </section>
+    <section class="panel">
+      <h2>Experience, location, domain</h2>
+      <div class="grid2">
+        <label class="f">Min years <input type="number" min="0" step="1" data-req="minYears" data-num value="${esc(q.minYears)}"></label>
+        <label class="f">Max years ${q.maxYearsAssumed ? `<span class="hint">Assumed: the JD only gave a minimum</span>` : ""}<input type="number" min="0" step="1" data-req="maxYears" data-num value="${esc(q.maxYears)}"></label>
+        <label class="f">Location <input type="text" data-req="location" value="${esc(q.location)}"></label>
+        <label class="f">Work mode <input type="text" data-req="workMode" value="${esc(q.workMode)}" placeholder="Onsite, Hybrid or Remote"></label>
+        <label class="f">Domain / industry <input type="text" data-req="domain" value="${esc(q.domain)}"></label>
+      </div>
+      <label class="f">Target companies <span class="hint">Suggestions for where similar talent works; comma separated</span><input type="text" data-req="targetCompanies" data-list value="${esc((q.targetCompanies || []).join(", "))}"></label>
+      <label class="f">Exclusions <span class="hint">Comma separated</span><input type="text" data-req="exclusions" data-list value="${esc((q.exclusions || []).join(", "))}"></label>
+    </section>
+    <div class="row">
+      <button class="btn primary" data-action="go-search">${r.searches ? "Go to searches" : "Build the searches"}</button>
+      <button class="btn" data-action="analyze" ${busy.analyze ? "disabled" : ""}>${busy.analyze ? '<span class="spin"></span> Re-analyzing' : "Re-analyze JD"}</button>
+      <button class="btn ghost" data-action="toggle-jd">Show the JD</button>
+    </div>
+    <section class="panel" id="jdView" hidden><h2>Job description</h2><textarea rows="14" data-jd>${esc(r.jdText || "(uploaded as a file)")}</textarea></section>
+  </div>`;
+}
+
+function qcard(label, desc, key, val, google) {
+  const issues = google ? lintBoolean(val, true).filter(x => !/\+/.test(x)) : lintBoolean(val, false);
+  return `<div class="qcard">
+    <div class="qh"><div><b>${esc(label)}</b> <span class="d">${esc(desc)}</span></div><button class="btn small" data-action="copy-q" data-key="${key}">Copy</button></div>
+    <textarea class="code" data-q="${key}" rows="3">${esc(val)}</textarea>
+    ${issues.length ? `<div class="lint">Check: ${esc(issues.join("; "))}</div>` : ""}
+  </div>`;
+}
+function viewSearch(r) {
+  if (!r.req) return needReq(r, "The searches are built from the role's requirements.");
+  if (busy.search) return `<div class="panel empty"><span class="spin"></span><p>Writing your Recruiter Lite searches...</p></div>`;
+  if (!r.searches) return `<div class="panel empty"><h2>Build your LinkedIn searches</h2><p>Filter settings, three boolean strings (strict, balanced, broad) and Google X-ray queries.</p><button class="btn primary" data-action="build-search">Build the searches</button></div>`;
+  const s = r.searches;
+  return `<div class="stack">
+    ${r.searchesStale ? `<div class="note"><b>Requirements changed.</b> These searches may be out of date. <button class="btn small" data-action="build-search">Rebuild</button></div>` : ""}
+    <section class="panel">
+      <h2>1. Recruiter Lite filters</h2>
+      <p class="sub">Set these in the filter panel first. Filters are more precise than keywords.</p>
+      ${qcard("Job titles", "set to Current; switch to Current or past if results are thin", "titlesFilter", s.titlesFilter)}
+      <dl class="kv">
+        <dt>Locations</dt><dd>${esc(s.locationFilter)}</dd>
+        <dt>Years of experience</dt><dd>${esc(s.yearsFilter)}</dd>
+        <dt>Skills (max 2)</dt><dd>${esc((s.skillsFilter || []).join(", "))}</dd>
+      </dl>
+      ${qcard("Companies", "current or past; optional, for poaching from similar companies", "companiesFilter", s.companiesFilter)}
+      ${s.excludeCompanies ? qcard("Exclude companies", "", "excludeCompanies", s.excludeCompanies) : ""}
+    </section>
+    <section class="panel">
+      <h2>2. Keyword strings</h2>
+      <p class="sub">Paste one into the Keywords box. Start with Balanced.</p>
+      ${qcard("Balanced", "start here", "balanced", s.balanced)}
+      ${qcard("Strict", "every must-have; fewer, better matches", "strict", s.strict)}
+      ${qcard("Broad", "thin markets, or when Balanced gives under 30", "broad", s.broad)}
+    </section>
+    <section class="panel">
+      <h2>3. Google X-ray (free extra reach)</h2>
+      <p class="sub">Paste into google.com to find public profiles outside your network.</p>
+      ${qcard("X-ray 1", "", "xray1", s.xray1, true)}
+      ${qcard("X-ray 2", "", "xray2", s.xray2, true)}
+    </section>
+    <section class="panel">
+      <h2>Tuning</h2>
+      <div class="grid2">
+        <div><b>Too many results</b><ul class="tips">${(s.tooMany || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
+        <div><b>Too few results</b><ul class="tips">${(s.tooFew || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
+      </div>
+      <div class="info">Found someone promising? On their profile click <b>More &rsaquo; Save to PDF</b>, then drop the PDF into <b>Screen profiles</b>.</div>
+    </section>
+    <div class="row"><button class="btn primary" data-action="tab" data-tab="screen">Screen profiles</button><button class="btn" data-action="build-search">Regenerate</button></div>
+  </div>`;
+}
+
+function viewScreen(r) {
+  if (!r.req) return needReq(r, "Profiles are scored against the role's requirements.");
+  return `<div class="stack">
+    <section class="panel">
+      <h2>Add profiles</h2>
+      <p class="sub">Drop LinkedIn "Save to PDF" files (several at once is fine), or paste a profile's text below.</p>
+      <div class="drop" id="drop" tabindex="0" role="button" data-action="pick-pdfs">Drop profile PDFs here, or click to choose files</div>
+      <input type="file" id="pdfFiles" accept=".pdf,application/pdf,.txt" multiple hidden>
+      <label class="f">Or paste profile text <span class="hint">On the profile page: select all (Ctrl/Cmd+A), copy, paste here. One profile at a time.</span>
+        <textarea id="pasteProfile" rows="7" placeholder="Paste a LinkedIn profile here"></textarea>
+      </label>
+      <div class="row">
+        <button class="btn primary" data-action="screen-paste" ${busy.screen ? "disabled" : ""}>Screen pasted profile</button>
+        <button class="btn ghost small" data-action="example-profile">Paste an example profile</button>
+      </div>
+      <div class="queue" id="queue"></div>
+    </section>
+    <div class="info">Scoring: must-have skills 40, relevant experience 25, title fit 15, domain 10, location 10, plus up to 5 for nice-to-haves. A skill missing from the profile becomes a question for the screening call, not a rejection, unless you marked it as a knockout.</div>
+  </div>`;
+}
+function renderQueue() {
+  const el = $("#queue"); if (!el) return;
+  el.innerHTML = queue.map(q => `<div class="qi"><span class="dot ${q.state === "run" ? "run" : q.state === "ok" ? "ok" : q.state === "err" ? "err" : ""}"></span><span>${esc(q.label)}</span><span class="sm">${esc(q.state === "wait" ? "waiting" : q.state === "run" ? "screening..." : q.msg || "")}</span></div>`).join("");
+}
+
+function viewList(r) {
+  if (!r.candidates.length) return `<div class="panel empty"><h2>No candidates yet</h2><p>Screen some profiles and they'll appear here, ranked by match score.</p><button class="btn primary" data-action="tab" data-tab="screen">Screen profiles</button></div>`;
+  const cs = sorted(r);
+  const counts = ["Strong", "Good", "Maybe", "No"].map(v => [v, cs.filter(c => c.verdict === v).length]);
+  return `<div class="stack">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">${counts.map(([v, n]) => `<span class="pill ${v}">${v} ${n}</span>`).join("")}</div>
+      <div class="row">
+        <button class="btn small" data-action="draft-all">Draft outreach for Strong and Good</button>
+        <button class="btn small primary" data-action="export-csv">Export CSV for client</button>
+      </div>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th class="num">#</th><th>Candidate</th><th>Location</th><th class="num">Yrs (rel.)</th><th class="num">Score</th><th>Verdict</th><th>Status</th></tr></thead>
+      <tbody>
+      ${cs.map((c, i) => `
+        <tr class="cand ${openCand === c.id ? "open" : ""}" data-action="open-cand" data-id="${esc(c.id)}">
+          <td class="num">${i + 1}</td>
+          <td><div class="nm">${esc(c.name)}</div><div class="sm">${esc([c.currentTitle, c.currentCompany].filter(Boolean).join(" at "))}</div></td>
+          <td class="sm">${esc(c.location)}</td>
+          <td class="num">${esc(c.totalYears)} <span class="sm">(${esc(c.relevantYears)})</span></td>
+          <td><div class="score">${c.score}<span class="bar"><i style="width:${c.score}%"></i></span></div></td>
+          <td><span class="pill ${esc(c.verdict)}">${esc(c.verdict)}</span></td>
+          <td><select data-status="${esc(c.id)}" aria-label="Status for ${esc(c.name)}">${STATUSES.map(s => `<option ${s === c.status ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></td>
+        </tr>
+        ${openCand === c.id ? `<tr><td colspan="7" style="padding:0">${viewDetail(r, c)}</td></tr>` : ""}`).join("")}
+      </tbody>
+    </table></div>
+  </div>`;
+}
+
+function viewDetail(r, c) {
+  const o = c.outreach, b = busy["out-" + c.id];
+  return `<div class="detail">
+    ${c.knockouts?.length ? `<div class="ko">Knockout: ${esc(c.knockouts.join("; "))}</div>` : ""}
+    <div class="row">
+      ${c.linkedinUrl ? `<a class="btn small" href="${esc(c.linkedinUrl)}" target="_blank" rel="noopener">Open LinkedIn profile</a>` : ""}
+      <span class="sm">Source: ${esc(c.source)} · screened ${esc(new Date(c.screenedAt).toLocaleString())}</span>
+      <span style="flex:1"></span>
+      ${c.profileText ? `<button class="btn small" data-action="rescore" data-id="${esc(c.id)}">Re-score</button>` : ""}
+      <button class="btn small ghost danger" data-action="del-cand" data-id="${esc(c.id)}">Remove</button>
+    </div>
+    <div class="cols">
+      <div>
+        <h3>Why they fit</h3><p style="margin:0 0 12px">${esc(c.fit)}</p>
+        <h3>Must-haves</h3>
+        <div class="mh">${c.mustHaves.map(m => `<div><span class="tag ${esc(m.status)}">${esc(m.status === "recent" ? "RECENT" : m.status === "listed_or_old" ? "LISTED/OLD" : "NOT SHOWN")}</span><span><b>${esc(m.skill)}</b>${m.knockout ? " (knockout)" : ""}${m.evidence ? ": " + esc(m.evidence) : ""}</span></div>`).join("")}</div>
+      </div>
+      <div>
+        <h3>Score breakdown</h3>
+        <table class="bk">${c.breakdown.map(x => `<tr><td>${esc(x.d)}</td><td class="num"><b>${Math.round(x.s * 10) / 10}</b>/${x.max}</td></tr><tr><td colspan="2" class="sm">${esc(x.e)}</td></tr>`).join("")}</table>
+      </div>
+      <div>
+        <h3>Ask on the screening call</h3>
+        <ul class="tips">${(c.concerns || []).map(x => `<li>${esc(x)}</li>`).join("") || "<li>Nothing flagged</li>"}</ul>
+        <h3 style="margin-top:12px">Notes</h3>
+        <textarea data-notes="${esc(c.id)}" rows="3" placeholder="Your notes">${esc(c.notes)}</textarea>
+      </div>
+    </div>
+    <div>
+      <h3>Outreach</h3>
+      ${!o ? `<button class="btn small primary" data-action="draft-out" data-id="${esc(c.id)}" ${b ? "disabled" : ""}>${b ? '<span class="spin"></span> Drafting' : "Draft outreach"}</button>` : `
+      <div class="out">
+        ${outBox(c, "connection", "Connection note", 300)}
+        ${outBox(c, "subject", "InMail subject", 60)}
+        ${outBox(c, "body", "InMail", 0)}
+        ${outBox(c, "followup", "Follow-up", 0)}
+        <div><button class="btn small" data-action="draft-out" data-id="${esc(c.id)}" ${b ? "disabled" : ""}>${b ? '<span class="spin"></span> Drafting' : "Redraft"}</button></div>
+      </div>`}
+    </div>
+  </div>`;
+}
+function outBox(c, k, label, limit) {
+  const v = c.outreach[k] || "";
+  return `<div class="qcard"><div class="qh"><b>${label}</b><span class="row"><span class="chars ${limit && v.length > limit ? "over" : ""}" data-chars="${esc(c.id)}-${k}">${v.length}${limit ? "/" + limit : ""} chars</span><button class="btn small" data-action="copy-out" data-id="${esc(c.id)}" data-k="${k}">Copy</button></span></div>
+    <textarea data-out="${esc(c.id)}" data-k="${k}" data-limit="${limit}" rows="${k === "body" ? 7 : k === "subject" ? 1 : 3}">${esc(v)}</textarea></div>`;
+}
+
+/* ---------- settings ---------- */
+function openSettings() {
+  $("#apiKey").value = S.settings.apiKey || "";
+  $("#recruiterName").value = S.settings.recruiterName || "";
+  fillModels(S.settings.models || [S.settings.model || DEFAULT_MODEL]);
+  $("#settingsMsg").textContent = "";
+  $("#settingsDlg").showModal();
+}
+function fillModels(models) {
+  const cur = S.settings.model || DEFAULT_MODEL;
+  const all = [...new Set([cur, ...models])];
+  $("#model").innerHTML = all.map(m => `<option value="${esc(m)}" ${m === cur ? "selected" : ""}>${esc(m)}</option>`).join("");
+}
+async function testKey() {
+  const key = $("#apiKey").value.trim(), msg = $("#settingsMsg");
+  S.settings.recruiterName = $("#recruiterName").value.trim();
+  if (!key) { msg.textContent = "Paste your API key first."; return; }
+  msg.innerHTML = '<span class="spin"></span> Testing the key...';
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || "Key rejected (" + res.status + ")");
+    const models = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map(m => m.name.replace(/^models\//, "")).filter(n => /gemini/.test(n) && !/(tts|image|embedding|live|audio|vision)/.test(n));
+    const flash = models.filter(n => /flash/.test(n) && !/lite/.test(n));
+    S.settings.apiKey = key;
+    S.settings.models = models;
+    const chosen = $("#model").value;
+    S.settings.model = models.includes(chosen) ? chosen : (flash.find(n => /^gemini-[\d.]+-flash$/.test(n)) || flash[0] || models[0] || DEFAULT_MODEL);
+    fillModels(models);
+    save(); render();
+    msg.textContent = `Key works. Using ${S.settings.model}.`;
+    setTimeout(() => $("#settingsDlg").close(), 900);
+  } catch (e) { msg.textContent = "That didn't work: " + e.message; }
+}
+
+/* ---------- examples ---------- */
+const EXAMPLE_JD = `Senior Backend Engineer (Java) - Pune, Hybrid
+
+About us: We are a fast-growing digital payments company processing millions of transactions a day for merchants across India.
+
+What you'll do
+- Design and build high-throughput microservices for our payments and settlements platform
+- Own services end to end: design, code, tests, deployment and on-call
+- Work with Kafka-based event streaming and AWS infrastructure
+- Mentor junior engineers and review code
+
+What we're looking for
+- 6+ years of backend development experience
+- Strong Java and Spring Boot
+- Hands-on experience with Kafka or similar event streaming
+- Experience running services on AWS (EKS, RDS, SQS)
+- Solid understanding of SQL databases (PostgreSQL or MySQL)
+- Nice to have: payments or fintech domain, Redis, Kubernetes, Go
+
+Hybrid: 3 days a week in our Pune office.`;
+const EXAMPLE_PROFILE = `(Example profile for trying the app)
+Arjun Mehta
+Lead Software Engineer at PayGrid | Java, Kafka, AWS
+Pune, Maharashtra, India
+linkedin.com/in/example-arjun-mehta
+
+Experience
+Lead Software Engineer, PayGrid - Jan 2022 - Present
+Leading a team of 5 building the merchant settlements platform. Java 17, Spring Boot microservices, Kafka event streaming (2M events/day), deployed on AWS EKS with PostgreSQL on RDS.
+
+Senior Software Engineer, ShopKart - Jul 2018 - Dec 2021
+Built order management services in Java and Spring Boot. Introduced Redis caching, cut p99 latency by 40%. MySQL.
+
+Software Engineer, Infosys - Aug 2015 - Jun 2018
+Java development for a banking client's internal systems.
+
+Skills: Java, Spring Boot, Kafka, AWS, PostgreSQL, Redis, Microservices, Docker`;
+
+/* ---------- events ---------- */
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-action]"); if (!el) return;
+  if (el.tagName === "SELECT" || e.target.tagName === "SELECT" || e.target.tagName === "A") return;
+  const a = el.dataset.action, r = role();
+  switch (a) {
+    case "settings": openSettings(); break;
+    case "close-settings": $("#settingsDlg").close(); break;
+    case "test-key": testKey(); break;
+    case "new-role":
+      $("#nrClient").value = ""; $("#nrTitle").value = ""; $("#nrJD").value = ""; $("#jdFileName").textContent = ""; pendingJDFile = null;
+      $("#roleDlg").showModal(); break;
+    case "close-role": $("#roleDlg").close(); break;
+    case "jd-file": $("#jdFile").click(); break;
+    case "example-jd": $("#nrJD").value = EXAMPLE_JD; $("#nrClient").value ||= "Example Payments Co"; break;
+    case "create-role": {
+      const jd = $("#nrJD").value.trim();
+      if (!jd && !pendingJDFile) { toast("Paste the JD or upload a file first."); return; }
+      const title = $("#nrTitle").value.trim();
+      const nr = { id: uid(), client: $("#nrClient").value.trim(), title: title || "New role", titleManual: !!title, created: new Date().toISOString(),
+        jdText: jd, jdFile: pendingJDFile, req: null, searches: null, candidates: [] };
+      S.roles.push(nr); S.activeRoleId = nr.id; S.tab = "req"; openCand = null; queue = []; save();
+      $("#roleDlg").close(); render(); analyzeRole(nr); break;
+    }
+    case "pick-role": S.activeRoleId = el.dataset.id; openCand = null; queue = []; save(); render(); break;
+    case "delete-role":
+      if (r && confirm(`Delete "${r.title}" and its ${r.candidates.length} candidates? This can't be undone (unless you have a backup).`)) {
+        S.roles = S.roles.filter(x => x.id !== r.id); S.activeRoleId = S.roles[0]?.id || null; save(); render();
+      } break;
+    case "tab": S.tab = el.dataset.tab; save(); render(); window.scrollTo(0, 0); break;
+    case "analyze": if (r) analyzeRole(r); break;
+    case "go-search": S.tab = "search"; save(); render(); if (r && (!r.searches)) buildSearches(r); break;
+    case "build-search": if (r) buildSearches(r); break;
+    case "toggle-jd": { const v = $("#jdView"); v.hidden = !v.hidden; el.textContent = v.hidden ? "Show the JD" : "Hide the JD"; break; }
+    case "add-mh": r.req.mustHaves.push({ skill: "", synonyms: [], knockout: false }); r.searchesStale = !!r.searches; save(); render(); break;
+    case "del-mh": r.req.mustHaves.splice(+el.dataset.i, 1); r.searchesStale = !!r.searches; save(); render(); break;
+    case "copy-q": copy($(`[data-q="${el.dataset.key}"]`).value); break;
+    case "pick-pdfs": $("#pdfFiles").click(); break;
+    case "example-profile": $("#pasteProfile").value = EXAMPLE_PROFILE; break;
+    case "screen-paste": {
+      const t = $("#pasteProfile").value.trim();
+      if (t.length < 80) { toast("Paste a full profile (experience section included)."); return; }
+      queue.push({ label: t.split("\n").find(l => l.trim() && !l.startsWith("("))?.trim().slice(0, 60) || "Pasted profile", text: t, state: "wait" });
+      $("#pasteProfile").value = ""; runQueue(); break;
+    }
+    case "open-cand": openCand = openCand === el.dataset.id ? null : el.dataset.id; render(); break;
+    case "del-cand": r.candidates = r.candidates.filter(c => c.id !== el.dataset.id); openCand = null; save(); render(); break;
+    case "rescore": {
+      const c = r.candidates.find(x => x.id === el.dataset.id);
+      el.disabled = true; el.innerHTML = '<span class="spin"></span> Re-scoring';
+      try { await screenOne(r, { label: c.name, text: c.profileText }); toast("Re-scored"); } catch (err) { toast(err.message, 7000); }
+      render(); break;
+    }
+    case "draft-out": { const c = r.candidates.find(x => x.id === el.dataset.id); if (c) draftOutreach(r, c); break; }
+    case "draft-all": {
+      const todo = r.candidates.filter(c => (c.verdict === "Strong" || c.verdict === "Good") && !c.outreach);
+      if (!todo.length) { toast("No Strong or Good candidates without a draft."); return; }
+      toast(`Drafting ${todo.length} message set${todo.length > 1 ? "s" : ""}...`);
+      for (const c of todo) await draftOutreach(r, c);
+      toast("Drafts ready. Open a candidate to see theirs."); break;
+    }
+    case "copy-out": { const c = r.candidates.find(x => x.id === el.dataset.id); copy(c.outreach[el.dataset.k] || ""); break; }
+    case "export-csv": exportCSV(r); break;
+    case "export-backup": {
+      const data = { ...S, settings: { ...S.settings, apiKey: "" }, exportedAt: new Date().toISOString(), app: "shortlist-studio" };
+      download(`shortlist-studio-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 1), "application/json"); break;
+    }
+    case "import-backup": $("#restoreFile").click(); break;
+  }
+});
+
+document.addEventListener("input", e => {
+  const t = e.target, r = role(); if (!r) return;
+  if (t.dataset.req !== undefined && r.req) {
+    const k = t.dataset.req;
+    r.req[k] = t.hasAttribute("data-list") ? list(t.value) : t.hasAttribute("data-num") ? Number(t.value) || 0 : t.value;
+    if (k === "title") r.title = t.value, r.titleManual = true;
+    if (r.searches) r.searchesStale = true; save();
+  } else if (t.dataset.mh !== undefined && r.req) {
+    const m = r.req.mustHaves[+t.dataset.mh], k = t.dataset.k;
+    m[k] = k === "knockout" ? t.checked : k === "synonyms" ? list(t.value) : t.value;
+    if (r.searches) r.searchesStale = true; save();
+  } else if (t.dataset.q && r.searches) { r.searches[t.dataset.q] = t.value; save(); }
+  else if (t.dataset.notes) { const c = r.candidates.find(x => x.id === t.dataset.notes); if (c) { c.notes = t.value; save(); } }
+  else if (t.dataset.out) {
+    const c = r.candidates.find(x => x.id === t.dataset.out); if (!c) return;
+    c.outreach[t.dataset.k] = t.value; save();
+    const lim = +t.dataset.limit, ch = document.querySelector(`[data-chars="${c.id}-${t.dataset.k}"]`);
+    if (ch) { ch.textContent = t.value.length + (lim ? "/" + lim : "") + " chars"; ch.classList.toggle("over", !!lim && t.value.length > lim); }
+  } else if (t.hasAttribute("data-jd")) { r.jdText = t.value; save(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target, r = role();
+  if (t.dataset.status && r) { const c = r.candidates.find(x => x.id === t.dataset.status); if (c) { c.status = t.value; save(); } }
+  if (t.dataset.req === "title") render();
+  if (t.dataset.mh !== undefined && t.dataset.k === "skill") renderRail();
+});
+document.addEventListener("keydown", e => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.id === "drop") { e.preventDefault(); $("#pdfFiles").click(); }
+});
+
+async function addFiles(files) {
+  const r = role(); if (!r || !r.req) return;
+  for (const f of files) {
+    try { const it = await fileToItem(f); it.state = "wait"; queue.push(it); }
+    catch (err) { queue.push({ label: f.name, state: "err", msg: err.message }); }
+  }
+  renderQueue(); runQueue();
+}
+$("#main").addEventListener("change", e => { if (e.target.id === "pdfFiles") { addFiles([...e.target.files]); e.target.value = ""; } });
+$("#main").addEventListener("dragover", e => { const d = e.target.closest?.("#drop"); if (d) { e.preventDefault(); d.classList.add("over"); } });
+$("#main").addEventListener("dragleave", e => { const d = e.target.closest?.("#drop"); if (d) d.classList.remove("over"); });
+$("#main").addEventListener("drop", e => { const d = e.target.closest?.("#drop"); if (d) { e.preventDefault(); d.classList.remove("over"); addFiles([...e.dataTransfer.files]); } });
+
+$("#jdFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") { pendingJDFile = { name: f.name, mime: "application/pdf", b64: await readB64(f) }; $("#jdFileName").textContent = "Attached: " + f.name; }
+    else { $("#nrJD").value = await f.text(); pendingJDFile = null; $("#jdFileName").textContent = "Loaded: " + f.name; }
+  } catch (err) { toast(err.message); }
+  e.target.value = "";
+});
+$("#restoreFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.roles)) throw new Error("Not a Shortlist Studio backup");
+    if (!confirm(`Replace the current ${S.roles.length} roles with the ${j.roles.length} roles from this backup?`)) return;
+    S = { ...j, settings: { ...j.settings, apiKey: S.settings.apiKey } }; save(); render(); toast("Backup restored.");
+  } catch (err) { toast("Couldn't restore: " + err.message, 6000); }
+  e.target.value = "";
+});
+
+render();
+if (!S.settings.apiKey && S.roles.length === 0) setTimeout(openSettings, 400);
+</script>
+</body>
+</html>
