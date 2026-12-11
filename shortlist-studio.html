@@ -263,7 +263,7 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 /* ---------- state ---------- */
 const STORE = "shortlist-studio-v1";
 const STATUSES = ["To contact", "Contacted", "Replied", "Interested", "Submitted to client", "Not interested", "Rejected"];
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-flash-latest";
 let S = loadState();
 let openCand = null;            // candidate id expanded in shortlist
 let busy = {};                  // operation flags
@@ -300,7 +300,45 @@ const T = { S: { type: "STRING" }, N: { type: "NUMBER" }, B: { type: "BOOLEAN" }
 const A = items => ({ type: "ARRAY", items });
 const O = props => ({ type: "OBJECT", properties: props, required: Object.keys(props) });
 
+/* Newest first: aliases like gemini-flash-latest, then flash by version (2.5 before 2.0), then the rest. */
+function rankModels(models) {
+  const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const tier = n => /latest/.test(n) && /flash/.test(n) && !/lite/.test(n) ? 0
+    : /flash/.test(n) && !/lite/.test(n) && !/(preview|exp)/.test(n) ? 1
+    : /flash-lite/.test(n) && !/(preview|exp)/.test(n) ? 2
+    : /flash/.test(n) ? 3 : /pro/.test(n) && !/(preview|exp)/.test(n) ? 4 : 5;
+  return [...new Set(models)].sort((a, b) => tier(a) - tier(b) || ver(b) - ver(a) || a.length - b.length);
+}
+async function listModels(key) {
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error?.message || "Key rejected (" + res.status + ")");
+  return rankModels((data.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+    .map(m => m.name.replace(/^models\//, "")).filter(n => /gemini/.test(n) && !/(tts|image|embedding|live|audio|vision)/.test(n)));
+}
+const modelGone = (status, msg) => status === 404 || ((status === 400 || status === 403) && /(no longer available|not found|not supported|deprecated)/i.test(msg || ""));
+let triedModels = new Set();
+
 async function ai(parts, schema, system) {
+  try { return await aiOnce(parts, schema, system); }
+  catch (e) {
+    if (!e.modelGone) throw e;
+    triedModels.add(e.model);
+    let list = S.settings.models || [];
+    try { list = await listModels(S.settings.apiKey); S.settings.models = list; } catch (e2) {}
+    for (const m of list.filter(m => !triedModels.has(m))) {
+      S.settings.model = m;
+      try {
+        const out = await aiOnce(parts, schema, system);
+        save(); toast(`"${e.model}" is retired for this key. Switched to ${m}.`, 5000);
+        return out;
+      } catch (e3) { if (!e3.modelGone) { save(); throw e3; } triedModels.add(m); }
+    }
+    throw new Error("None of the Gemini models on this key responded. Open Settings and click Test and save.");
+  }
+}
+
+async function aiOnce(parts, schema, system) {
   const { apiKey, model } = S.settings;
   if (!apiKey) { openSettings(); throw new Error("Add your free Gemini API key in Settings first."); }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_MODEL)}:generateContent`;
@@ -322,7 +360,7 @@ async function ai(parts, schema, system) {
     }
     if (res.status === 429) throw new Error("Free-tier limit reached. Wait a minute (or until tomorrow for the daily limit) and try again.");
     if (res.status === 400 && /API key/i.test(data.error?.message || "")) throw new Error("Gemini rejected the API key. Check it in Settings.");
-    if (res.status === 404) throw new Error(`Model "${model}" isn't available. Pick another model in Settings.`);
+    if (modelGone(res.status, data.error?.message)) { const err = new Error(`Model "${model}" isn't available.`); err.modelGone = true; err.model = model || DEFAULT_MODEL; throw err; }
     if (!res.ok) throw new Error(data.error?.message || `Gemini error ${res.status}`);
     const c = data.candidates?.[0];
     const text = (c?.content?.parts || []).map(p => p.text || "").join("");
@@ -1099,16 +1137,25 @@ async function testKey() {
   if (!key) { msg.textContent = "Paste your API key first."; return; }
   msg.innerHTML = '<span class="spin"></span> Testing the key...';
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error?.message || "Key rejected (" + res.status + ")");
-    const models = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
-      .map(m => m.name.replace(/^models\//, "")).filter(n => /gemini/.test(n) && !/(tts|image|embedding|live|audio|vision)/.test(n));
-    const flash = models.filter(n => /flash/.test(n) && !/lite/.test(n));
+    const models = await listModels(key);
     S.settings.apiKey = key;
     S.settings.models = models;
     const chosen = $("#model").value;
-    S.settings.model = models.includes(chosen) ? chosen : (flash.find(n => /^gemini-[\d.]+-flash$/.test(n)) || flash[0] || models[0] || DEFAULT_MODEL);
+    const picked = chosen !== S.settings.model; // user changed the dropdown on purpose
+    const order = picked && models.includes(chosen) ? [chosen, ...models.filter(m => m !== chosen)] : models;
+    // Listed is not the same as callable: retired models still show up. Ping until one answers.
+    let working = "";
+    for (const m of order.slice(0, 6)) {
+      msg.innerHTML = `<span class="spin"></span> Checking ${esc(m)}...`;
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply OK" }] }], generationConfig: { maxOutputTokens: 5 } }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok || r.status === 429 || r.status === 503) { working = m; break; }
+      if (!modelGone(r.status, d.error?.message)) throw new Error(d.error?.message || "Gemini error " + r.status);
+    }
+    if (!working) throw new Error("the key works, but none of its Gemini models answered. Try again in a minute.");
+    S.settings.model = working; triedModels = new Set();
     fillModels(models);
     save(); render();
     msg.textContent = `Key works. Using ${S.settings.model}.`;
