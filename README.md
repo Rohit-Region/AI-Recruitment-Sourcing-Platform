@@ -1,13 +1,16 @@
-# Shortlist Studio: setup
+# Shortlist Studio
 
-A free recruiting app in one file. Paste a JD, get LinkedIn Recruiter Lite searches, drop in candidate profiles, get a ranked shortlist with outreach drafts.
+A free recruiting app. Paste a JD, get LinkedIn Recruiter Lite searches, drop in candidate profiles, get a ranked shortlist with outreach drafts.
+
+**Open the app: <https://rohit-region.github.io/AI-Recruitment-Sourcing-Platform/>**
 
 ## One-time setup (5 minutes)
 
-1. Save `shortlist-studio.html` somewhere permanent, like Documents. Don't run it from Downloads if you clean that folder; your data is tied to the file's location.
-2. Double-click it to open in **Chrome** (or Edge).
-3. Get a free Gemini API key: go to <https://aistudio.google.com/apikey>, sign in with Google, click **Create API key**, copy it. No credit card needed.
-4. In the app, click **Settings**, paste the key, click **Test and save**.
+1. Open the link above in **Chrome** (or Edge) and bookmark it. Always use the same browser and link; your data is saved there.
+2. Get a free Gemini API key: go to <https://aistudio.google.com/apikey>, sign in with Google, click **Create API key**, copy it. No credit card needed.
+3. In the app, click **Settings**, paste the key, click **Test and save**.
+
+Prefer not to depend on the website? Download `shortlist-studio.html` from this repo and double-click it. That copy keeps its own separate data.
 
 ## Daily use
 
