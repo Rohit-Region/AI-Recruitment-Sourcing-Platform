@@ -17,9 +17,11 @@ Prefer not to depend on the website? Download `shortlist-studio.html` from this 
 1. **New role**: paste the client's JD (or upload the PDF). The app pulls out must-haves, years, location.
 2. **Requirements**: fix anything it got wrong. Tick **Knockout** on skills that are non-negotiable.
 3. **Search**: copy the filters and boolean strings into LinkedIn Recruiter Lite. Start with **Balanced**.
-4. **Bulk pre-screen** (fast, covers lots of people): on each results page, scroll to the bottom so all results load, press Ctrl/Cmd+A, Ctrl/Cmd+C, and paste into **Screen profiles > Bulk pre-screen**. Everyone on the page (about 25) gets a quick pre-score. Repeat for page 2, 3 and so on. Google X-ray result pages work the same way.
-5. **Fully screen the best**: for people marked **Screen next**, open their profile, click **More > Save to PDF**, and drag the PDFs into **Fully screen**. Each gets a full score out of 100 with reasons, and moves from Pre-screened to Fully screened.
-6. **Shortlist**: switch between **Fully screened** and **Pre-screened**, track status, open a candidate for the score breakdown, questions for the call, and outreach drafts. **Export CSV** to send the client.
+4. **Feed** (keeps going page after page): on a results page, scroll to the bottom so all results load, press Ctrl/Cmd+A, Ctrl/Cmd+C, and paste into the **Feed**. Everyone on the page (about 25) gets a quick pre-score and appears as a card, best first. For each card press **K** (keep), **R** (reject) or **L** (later); **U** undoes. When the feed runs low, it tells you which page to paste next (page 2, 3, 4...). Works for any role and for Google X-ray pages too.
+   - **No duplicates**: anyone already seen for this role is dropped automatically, even if they appear on another page or search.
+   - **Rejected stays rejected**: a rejected person never comes back in this role's feed. Each role has its own rejections, so they can still appear for a different role. Restore mistakes from **Shortlist > Rejected**.
+5. **Full screen the ones you kept**: open their profile, click **More > Save to PDF**, and drag the PDFs into **Full screen**. Each gets a full score out of 100 with reasons.
+6. **Shortlist**: switch between **Fully screened**, **Pre-screened** and **Rejected**, track status, open a candidate for the score breakdown, questions for the call, and outreach drafts. **Export CSV** to send the client (rejected people are left out).
 
 ## Good to know
 

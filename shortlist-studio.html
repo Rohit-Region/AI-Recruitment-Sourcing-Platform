@@ -80,7 +80,7 @@ textarea.code, .code { font-family: var(--font-mono); font-size: 12.5px; }
 .empty { text-align: center; padding: 36px 16px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .empty h2 { color: var(--fg); font-size: 18px; }
 
-.mh-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto; gap: 8px; align-items: center; }
+.mh-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) auto auto; gap: 8px; align-items: center; }
 .chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .note { background: var(--warn-soft); color: var(--fg); border-radius: var(--r); padding: 10px 12px; font-size: 13px; }
 .note b { color: var(--warn); }
@@ -110,6 +110,20 @@ ul.tips { margin: 0; padding-left: 18px; font-size: 13px; }
 
 .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; background: var(--surface); font-size: 13px; }
+table.list { table-layout: fixed; min-width: 760px; }
+table.list td { overflow-wrap: anywhere; }
+.pagechip { font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); padding: 2px 9px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+.feedcard { gap: 12px; max-width: 760px; }
+.fc-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; }
+.fc-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fc-who h2 { font-size: 20px; }
+.fc-score { text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; flex: none; }
+.fc-score .big { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.fc-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 4px; }
+.big-btn { justify-content: center; padding: 11px 12px; font-size: 15px; }
+kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; opacity: .6; }
+details.panel summary { cursor: pointer; }
+details.panel > section.panel { border: 0; padding: 12px 0 0; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -168,6 +182,7 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
   .role-list { flex-direction: row; overflow-x: auto; }
   .role-item { min-width: 160px; }
   .mh-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .fc-head { flex-direction: column-reverse; }
   .mh-row input:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .kv { grid-template-columns: minmax(0, 1fr); }
 }
@@ -462,9 +477,9 @@ async function screenOne(r, item) {
   parts.unshift({ text: "Role requirements (JSON):\n" + JSON.stringify(reqForAI(r.req)) + "\n\n" });
   const a = await ai(parts, SCREEN_SCHEMA, SCREEN_SYS);
   const sc = scoreCandidate(r, a);
-  const existing = r.candidates.find(c => c.name && a.name && c.name.toLowerCase() === a.name.toLowerCase());
+  const existing = a.name ? findExisting(r, a.name, a.currentCompany, normUrl(a.linkedinUrl)) : null;
   const cand = {
-    id: existing?.id || uid(), stage: "full", name: a.name || item.label, currentTitle: a.currentTitle, currentCompany: a.currentCompany,
+    id: existing?.id || uid(), stage: "full", rejected: false, decision: existing?.decision === "keep" ? "keep" : undefined, name: a.name || item.label, currentTitle: a.currentTitle, currentCompany: a.currentCompany,
     location: a.location, linkedinUrl: normUrl(a.linkedinUrl) || existing?.linkedinUrl || "",
     totalYears: Number(a.totalYears) || 0, relevantYears: Number(a.relevantYears) || 0,
     fit: a.fit, concerns: a.concerns || [], ...sc,
@@ -474,6 +489,14 @@ async function screenOne(r, item) {
   if (existing) Object.assign(existing, cand); else r.candidates.push(cand);
   save();
   return cand;
+}
+
+const normName = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/\b(dr|mr|mrs|ms)\.?\s+/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const urlSlug = u => (String(u || "").match(/linkedin\.com\/in\/([^/?#]+)/i) || [])[1]?.toLowerCase() || "";
+function findExisting(r, name, company, url) {
+  const slug = urlSlug(url), nm = normName(name), co = normName(company);
+  return r.candidates.find(c => (slug && urlSlug(c.linkedinUrl) === slug) ||
+    (nm && normName(c.name) === nm && (!co || !c.currentCompany || normName(c.currentCompany) === co)));
 }
 
 function normUrl(u) {
@@ -511,12 +534,15 @@ function scorePre(r, p) {
   let ys, ye;
   if (!(yrs >= 0)) { ys = 5; ye = "Years not visible in the results"; }
   else {
-    ys = min && yrs < min ? Math.max(0, 10 - 3 * (min - yrs)) : max && yrs > max ? 7 : 10;
+    ys = min && yrs < min ? Math.max(0, 10 - 3 * (min - yrs)) : max && yrs > max ? Math.max(0, 10 - 3 * (yrs - max)) : 10;
     ye = `${yrs} yrs visible vs ${min}${max ? "-" + max : "+"} required`;
   }
   const score = Math.round(Math.min(100, skills + title + loc + ys));
   const knockouts = loc === 0 && !/remote/i.test(q.workMode || "") ? ["Location looks incompatible and role isn't remote"] : [];
-  const verdict = knockouts.length ? "Skip" : score >= 65 ? "Screen next" : score >= 45 ? "Maybe" : "Skip";
+  const wayOver = max > 0 && yrs > max + 3;   // e.g. 12 yrs for a 4-8 role: likely overqualified
+  let verdict = knockouts.length ? "Skip" : score >= 65 ? "Screen next" : score >= 45 ? "Maybe" : "Skip";
+  if (wayOver && verdict === "Screen next") verdict = "Maybe";
+  if (wayOver) ye += " (likely overqualified)";
   return {
     score, verdict, knockouts, mustHaves: mh,
     breakdown: [
@@ -543,14 +569,16 @@ async function bulkOne(r, item) {
     { text: "Role requirements (JSON):\n" + JSON.stringify(reqForAI(r.req)) },
     { text: "\n\nCopied search results:\n\n" + item.text }
   ], PRE_SCHEMA, PRE_SYS);
-  const res = { found: 0, next: 0, skipped: 0 };
+  const res = { found: 0, added: 0, next: 0, dup: 0, rejected: 0 };
   for (const p of a.people || []) {
     if (!p.name || !p.name.trim()) continue;
     res.found++;
-    const nm = p.name.trim().toLowerCase(), co = (p.currentCompany || "").trim().toLowerCase();
-    const existing = r.candidates.find(c => (c.name || "").toLowerCase() === nm && (!co || !c.currentCompany || c.currentCompany.toLowerCase() === co));
-    if (existing && existing.stage !== "pre") { res.skipped++; continue; }
+    const existing = findExisting(r, p.name, p.currentCompany, normUrl(p.linkedinUrl));
+    if (existing?.rejected) { res.rejected++; continue; }          // rejected for this role: never shown again
+    if (existing && existing.stage !== "pre") { res.dup++; continue; } // already fully screened
+    if (existing) { res.dup++; continue; }                          // already in the feed
     const sc = scorePre(r, p);
+    res.added++;
     if (sc.verdict === "Screen next") res.next++;
     const cand = {
       id: existing?.id || uid(), stage: "pre", name: p.name.trim(), headline: p.headline || "", currentTitle: p.currentTitle || p.headline || "",
@@ -575,8 +603,11 @@ async function runQueue() {
     item.state = "run"; renderQueue();
     try {
       if (item.kind === "bulk") {
-        const x = await bulkOne(r, item); people += x.found;
-        item.msg = `Found ${x.found} people, ${x.next} to screen next${x.skipped ? `, ${x.skipped} already fully screened` : ""}`;
+        const x = await bulkOne(r, item); people += x.added;
+        const bits = [`${x.added} new`];
+        if (x.dup) bits.push(`${x.dup} already seen`);
+        if (x.rejected) bits.push(`${x.rejected} previously rejected`);
+        item.msg = `Found ${x.found}: ${bits.join(", ")}` + (x.found && !x.added ? ". Looks like a page you already pasted: go to the next page." : "");
       } else {
         const c = await screenOne(r, item); full++;
         item.msg = `${c.name}: ${c.score}/100, ${c.verdict}`;
@@ -587,12 +618,12 @@ async function runQueue() {
     renderQueue();
   }
   busy.screen = false;
-  if (people && !full) listView = "pre"; else if (full) listView = "full";
+  if (full) listView = "full";
   render();
   const parts = [];
-  if (people) parts.push(`pre-screened ${people} people`);
+  if (people) parts.push(`${people} new ${people === 1 ? "person" : "people"} added to the feed`);
   if (full) parts.push(`fully screened ${full} profile${full > 1 ? "s" : ""}`);
-  if (parts.length) toast(`Done: ${parts.join(" and ")}. See the Shortlist tab.`);
+  if (parts.length) toast(`Done: ${parts.join(" and ")}.`);
 }
 
 /* ---------- outreach ---------- */
@@ -648,7 +679,7 @@ async function copy(text) {
 const slug = s => String(s || "role").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function exportCSV(r) {
-  const cs = sorted(r);
+  const cs = sorted(r).filter(c => !c.rejected);
   cs.sort((a, b) => (a.stage === "pre") - (b.stage === "pre") || b.score - a.score);
   const isShown = m => ["recent", "listed_or_old", "shown"].includes(m.status);
   const cols = ["Rank", "Stage", "Name", "Current title", "Current company", "Location", "Total years", "Relevant years", "Score", "Verdict", "Must-haves shown", "Must-haves not shown", "Why they fit", "Questions for call", "Knockouts", "LinkedIn", "Status", "Notes"];
@@ -671,7 +702,7 @@ function renderRail() {
       ${roles.length ? roles.map(r => `
         <button class="role-item ${r.id === S.activeRoleId ? "active" : ""}" data-action="pick-role" data-id="${esc(r.id)}">
           <span class="t">${esc(r.title || "Untitled role")}</span>
-          <span class="s">${esc(r.client || "No client")} · ${r.candidates.length} candidate${r.candidates.length === 1 ? "" : "s"}</span>
+          <span class="s">${esc(r.client || "No client")} · ${active(r).length} candidate${active(r).length === 1 ? "" : "s"}</span>
         </button>`).join("") : `<p class="sm">No roles yet. Click <b>New role</b> and paste a JD.</p>`}
     </div>`;
 }
@@ -696,7 +727,7 @@ function renderMain() {
     return;
   }
   const tab = S.tab || "req";
-  const tabs = [["req", "Requirements"], ["search", "Search"], ["screen", "Screen profiles"], ["list", "Shortlist", r.candidates.length]];
+  const tabs = [["req", "Requirements"], ["search", "Search"], ["feed", "Feed", feedList(r).length], ["screen", "Full screen"], ["list", "Shortlist", active(r).length]];
   m.innerHTML = `
     <div class="role-head">
       <div class="grow">
@@ -708,8 +739,8 @@ function renderMain() {
     <nav class="tabs" role="tablist">
       ${tabs.map(([k, l, n]) => `<button class="tab ${tab === k ? "active" : ""}" role="tab" data-action="tab" data-tab="${k}">${l}${n !== undefined ? `<span class="count">${n}</span>` : ""}</button>`).join("")}
     </nav>
-    <div id="tabBody">${tab === "req" ? viewReq(r) : tab === "search" ? viewSearch(r) : tab === "screen" ? viewScreen(r) : viewList(r)}</div>`;
-  if (tab === "screen") renderQueue();
+    <div id="tabBody">${tab === "req" ? viewReq(r) : tab === "search" ? viewSearch(r) : tab === "feed" ? viewFeed(r) : tab === "screen" ? viewScreen(r) : viewList(r)}</div>`;
+  if (tab === "screen" || tab === "feed") renderQueue();
 }
 
 function needReq(r, what) {
@@ -809,9 +840,9 @@ function viewSearch(r) {
         <div><b>Too many results</b><ul class="tips">${(s.tooMany || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
         <div><b>Too few results</b><ul class="tips">${(s.tooFew || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
       </div>
-      <div class="info">Found someone promising? On their profile click <b>More &rsaquo; Save to PDF</b>, then drop the PDF into <b>Screen profiles</b>.</div>
+      <div class="info">Next: copy each results page into the <b>Feed</b> (page 1, 2, 3...) and Keep or Reject people one by one. For people you keep, save their profile as PDF (<b>More &rsaquo; Save to PDF</b>) and drop it into <b>Full screen</b>.</div>
     </section>
-    <div class="row"><button class="btn primary" data-action="tab" data-tab="screen">Screen profiles</button><button class="btn" data-action="build-search">Regenerate</button></div>
+    <div class="row"><button class="btn primary" data-action="tab" data-tab="feed">Go to the Feed</button><button class="btn" data-action="build-search">Regenerate</button></div>
   </div>`;
 }
 
@@ -819,19 +850,8 @@ function viewScreen(r) {
   if (!r.req) return needReq(r, "Profiles are scored against the role's requirements.");
   return `<div class="stack">
     <section class="panel">
-      <h2>1. Bulk pre-screen a results page</h2>
-      <p class="sub">The fastest way to cover lots of people. On a Recruiter Lite (or Google X-ray) results page, scroll to the bottom so every result loads, press Ctrl/Cmd+A then Ctrl/Cmd+C, and paste here. Everyone on the page gets a quick pre-score. Repeat for page 2, 3 and so on.</p>
-      <textarea id="pasteResults" rows="7" placeholder="Paste a whole search results page here"></textarea>
-      <div class="row">
-        <select id="resultsSource" aria-label="Where the results came from" style="width:auto"><option>LinkedIn Recruiter Lite</option><option>Google X-ray</option><option>Other</option></select>
-        <button class="btn primary" data-action="screen-bulk">Pre-screen everyone</button>
-        <button class="btn ghost small" data-action="example-results">Paste example results</button>
-      </div>
-    </section>
-    <div class="queue" id="queue"></div>
-    <section class="panel">
-      <h2>2. Fully screen the best ones</h2>
-      <p class="sub">For people marked "Screen next": open their profile, click More &rsaquo; Save to PDF, and drop the PDFs here (several at once is fine). Or paste a profile's text below.</p>
+      <h2>Fully screen a profile</h2>
+      <p class="sub">For people you kept in the Feed: open their profile, click More &rsaquo; Save to PDF, and drop the PDFs here (several at once is fine). Or paste a profile's text below.</p>
       <div class="drop" id="drop" tabindex="0" role="button" data-action="pick-pdfs">Drop profile PDFs here, or click to choose files</div>
       <input type="file" id="pdfFiles" accept=".pdf,application/pdf,.txt" multiple hidden>
       <label class="f">Or paste profile text <span class="hint">On the profile page: select all (Ctrl/Cmd+A), copy, paste here. One profile at a time.</span>
@@ -841,28 +861,112 @@ function viewScreen(r) {
         <button class="btn primary" data-action="screen-paste" ${busy.screen ? "disabled" : ""}>Screen pasted profile</button>
         <button class="btn ghost small" data-action="example-profile">Paste an example profile</button>
       </div>
+      <div class="queue" id="queue"></div>
     </section>
     <div class="info"><b>Pre-score</b> uses only what the results page shows: must-haves 50, title 25, location 15, years 10. It's for triage, so a skill not in the snippet costs points but is never a rejection.<br><b>Full score</b>: must-have skills 40, relevant experience 25, title fit 15, domain 10, location 10, plus up to 5 for nice-to-haves. A skill missing from the profile becomes a question for the screening call unless you marked it as a knockout. When you fully screen someone who was pre-screened, their record is upgraded.</div>
   </div>`;
 }
+/* ---------- feed ---------- */
+const active = r => r.candidates.filter(c => !c.rejected);
+function feedList(r) {
+  const fresh = r.candidates.filter(c => !c.rejected && !c.decision).sort((a, b) => b.score - a.score);
+  const later = r.candidates.filter(c => !c.rejected && c.decision === "later").sort((a, b) => (a.decidedAt || "").localeCompare(b.decidedAt || ""));
+  return [...fresh, ...later];
+}
+const mhLabel = s => ({ recent: "RECENT", listed_or_old: "LISTED/OLD", not_shown: "NOT SHOWN", shown: "SHOWN", not_in_snippet: "NOT IN SNIPPET" }[s] || s);
+const SOURCES = ["LinkedIn Recruiter Lite", "Google X-ray", "Other"];
+let feedSource = SOURCES[0];
+let lastAction = null;   // {id, prev} for undo
+
+function pastePanel(r, title) {
+  const pages = r.pages || {};
+  const next = (pages[feedSource] || 0) + 1;
+  const summary = SOURCES.filter(s => pages[s]).map(s => `${s}: ${pages[s]} page${pages[s] > 1 ? "s" : ""}`).join(" · ");
+  return `<section class="panel">
+    <h2>${title} <span class="pagechip">Next: page ${next}</span></h2>
+    <p class="sub">On the ${esc(feedSource)} results, go to <b>page ${next}</b>, scroll to the bottom so every result loads, press Ctrl/Cmd+A then Ctrl/Cmd+C, and paste here. People you've already seen or rejected are dropped automatically.</p>
+    <textarea id="pasteResults" rows="5" placeholder="Paste results page ${next} here"></textarea>
+    <div class="row">
+      <select id="resultsSource" aria-label="Where the results came from" style="width:auto">${SOURCES.map(s => `<option ${s === feedSource ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+      <button class="btn primary" data-action="screen-bulk" ${busy.screen ? "disabled" : ""}>${busy.screen ? '<span class="spin"></span> Reading the page' : `Add page ${next} to the feed`}</button>
+      ${!r.candidates.length ? `<button class="btn ghost small" data-action="example-results">Paste example results</button>` : ""}
+    </div>
+    ${summary ? `<div class="sm">Pasted so far: ${esc(summary)}</div>` : ""}
+    <div class="queue" id="queue"></div>
+  </section>`;
+}
+
+function viewFeed(r) {
+  if (!r.req) return needReq(r, "The feed scores people against the role's requirements.");
+  const list = feedList(r), c = list[0];
+  const kept = r.candidates.filter(x => !x.rejected && x.decision === "keep").length;
+  const rej = r.candidates.filter(x => x.rejected).length;
+  const stats = `<div class="row feedstats">
+    <span class="pill Good">${list.length} to review</span><span class="pill Strong">${kept} kept</span><span class="pill No">${rej} rejected</span>
+    ${lastAction ? `<button class="btn small ghost" data-action="feed-undo">Undo (U)</button>` : ""}
+  </div>`;
+  if (!c) {
+    return `<div class="stack">${stats}
+      <div class="panel empty"><h2>${r.candidates.length ? "All caught up" : "Start the feed"}</h2>
+      <p>${r.candidates.length ? "You've reviewed everyone so far. Paste the next results page to keep going." : "Run a search from the Search tab, then paste the first results page below."}</p></div>
+      ${pastePanel(r, r.candidates.length ? "Keep going" : "Paste results")}</div>`;
+  }
+  const link = c.linkedinUrl
+    ? `<a class="btn small" href="${esc(c.linkedinUrl)}" target="_blank" rel="noopener">Open LinkedIn profile</a>`
+    : `<a class="btn small" href="https://www.linkedin.com/search/results/people/?keywords=${esc(encodeURIComponent([c.name, c.currentCompany].filter(Boolean).join(" ")))}" target="_blank" rel="noopener">Find on LinkedIn</a>`;
+  const yrs = c.stage === "pre" ? (c.totalYears == null ? "Years not shown" : `${c.totalYears} yrs`) : `${c.totalYears} yrs (${c.relevantYears} relevant)`;
+  return `<div class="stack">${stats}
+    <article class="panel feedcard">
+      <div class="fc-head">
+        <div class="fc-who">
+          <div class="row"><h2>${esc(c.name)}</h2><span class="tag ${c.stage === "pre" ? "not_in_snippet" : "shown"}">${c.stage === "pre" ? "PRE-SCREENED" : "FULLY SCREENED"}</span>${c.decision === "later" ? '<span class="tag listed_or_old">SAVED FOR LATER</span>' : ""}</div>
+          <div>${esc(c.headline || [c.currentTitle, c.currentCompany].filter(Boolean).join(" at "))}</div>
+          <div class="sm">${esc([c.location, yrs].filter(Boolean).join(" · "))}</div>
+        </div>
+        <div class="fc-score"><div class="big">${c.score}</div><span class="pill ${pillClass(c.verdict)}">${esc(c.verdict)}</span></div>
+      </div>
+      ${c.knockouts?.length ? `<div class="ko">${esc(c.knockouts.join("; "))}</div>` : ""}
+      <p style="margin:0">${esc(c.fit)}</p>
+      <div class="mh">${c.mustHaves.map(m => `<div><span class="tag ${esc(m.status)}">${mhLabel(m.status)}</span><span><b>${esc(m.skill)}</b>${m.evidence ? ": " + esc(m.evidence) : ""}</span></div>`).join("")}</div>
+      <div class="row">${link}<span class="sm">${esc(c.source)}</span></div>
+      <div class="fc-actions">
+        <button class="btn danger big-btn" data-action="feed-reject" data-id="${esc(c.id)}">Reject <kbd>R</kbd></button>
+        <button class="btn big-btn" data-action="feed-later" data-id="${esc(c.id)}">Later <kbd>L</kbd></button>
+        <button class="btn primary big-btn" data-action="feed-keep" data-id="${esc(c.id)}">Keep <kbd>K</kbd></button>
+      </div>
+    </article>
+    ${list.length <= 5 ? pastePanel(r, "Running low: add the next page") : `<details class="panel" ${busy.screen || queue.some(q => q.kind === "bulk" && q.state !== "ok") ? "open" : ""}><summary><b>Add the next results page</b> <span class="sm">(you can paste more any time)</span></summary>${pastePanel(r, "Add more")}</details>`}
+  </div>`;
+}
+function feedDecide(r, id, kind) {
+  const c = r.candidates.find(x => x.id === id); if (!c) return;
+  lastAction = { id, prev: { decision: c.decision, rejected: c.rejected, status: c.status, decidedAt: c.decidedAt } };
+  if (kind === "reject") { c.rejected = true; c.status = "Rejected"; }
+  else c.decision = kind;
+  c.decidedAt = new Date().toISOString();
+  save(); render();
+}
+
 function renderQueue() {
   const el = $("#queue"); if (!el) return;
   el.innerHTML = queue.map(q => `<div class="qi"><span class="dot ${q.state === "run" ? "run" : q.state === "ok" ? "ok" : q.state === "err" ? "err" : ""}"></span><span>${esc(q.label)}</span><span class="sm">${esc(q.state === "wait" ? "waiting" : q.state === "run" ? "screening..." : q.msg || "")}</span></div>`).join("");
 }
 
 function viewList(r) {
-  if (!r.candidates.length) return `<div class="panel empty"><h2>No candidates yet</h2><p>Screen some profiles and they'll appear here, ranked by match score.</p><button class="btn primary" data-action="tab" data-tab="screen">Screen profiles</button></div>`;
-  const all = sorted(r), full = all.filter(c => c.stage !== "pre"), pre = all.filter(c => c.stage === "pre");
+  if (!r.candidates.length) return `<div class="panel empty"><h2>No candidates yet</h2><p>Paste a results page in the Feed and they'll appear here, ranked by match score.</p><button class="btn primary" data-action="tab" data-tab="feed">Go to the Feed</button></div>`;
+  const all = sorted(r), full = all.filter(c => c.stage !== "pre" && !c.rejected), pre = all.filter(c => c.stage === "pre" && !c.rejected), rej = all.filter(c => c.rejected);
   let v = listView || (full.length ? "full" : "pre");
-  if (v === "full" && !full.length) v = "pre";
-  if (v === "pre" && !pre.length) v = "full";
-  const cs = v === "full" ? full : pre;
-  const counts = (v === "full" ? ["Strong", "Good", "Maybe", "No"] : ["Screen next", "Maybe", "Skip"]).map(x => [x, cs.filter(c => c.verdict === x).length]);
+  if (v === "full" && !full.length && pre.length) v = "pre";
+  if (v === "pre" && !pre.length && full.length) v = "full";
+  if (v === "rej" && !rej.length) v = full.length ? "full" : "pre";
+  const cs = v === "full" ? full : v === "pre" ? pre : rej;
+  const counts = v === "rej" ? [] : (v === "full" ? ["Strong", "Good", "Maybe", "No"] : ["Screen next", "Maybe", "Skip"]).map(x => [x, cs.filter(c => c.verdict === x).length]);
   return `<div class="stack">
     <div class="row" style="justify-content:space-between">
       <div class="seg" role="tablist">
         <button class="${v === "full" ? "on" : ""}" data-action="list-view" data-v="full">Fully screened (${full.length})</button>
         <button class="${v === "pre" ? "on" : ""}" data-action="list-view" data-v="pre">Pre-screened (${pre.length})</button>
+        ${rej.length ? `<button class="${v === "rej" ? "on" : ""}" data-action="list-view" data-v="rej">Rejected (${rej.length})</button>` : ""}
       </div>
       <div class="row">
         ${v === "full" ? `<button class="btn small" data-action="draft-all">Draft outreach for Strong and Good</button>` : ""}
@@ -870,15 +974,17 @@ function viewList(r) {
       </div>
     </div>
     <div class="row">${counts.map(([x, n]) => `<span class="pill ${pillClass(x)}">${esc(x)} ${n}</span>`).join("")}</div>
-    ${v === "pre" ? `<div class="info">Pre-scores come from search results only. For "Screen next" people, open their profile, click More &rsaquo; Save to PDF and drop it into Screen profiles; they move to Fully screened with a full score.</div>` : ""}
+    ${v === "pre" ? `<div class="info">Pre-scores come from search results only. For people worth a closer look, open their profile, click More &rsaquo; Save to PDF and drop it into the Full screen tab; they move to Fully screened with a full score.</div>` : ""}
+    ${v === "rej" ? `<div class="info">Rejected people are never added back to this role's feed, even if they show up on a later results page. Restore anyone you rejected by mistake.</div>` : ""}
     ${!cs.length ? `<div class="panel empty"><p>No ${v === "full" ? "fully screened" : "pre-screened"} candidates yet.</p></div>` : `
-    <div class="tablewrap"><table>
+    <div class="tablewrap"><table class="list">
+      <colgroup><col style="width:44px"><col><col style="width:16%"><col style="width:96px"><col style="width:120px"><col style="width:118px"><col style="width:160px"></colgroup>
       <thead><tr><th class="num">#</th><th>Candidate</th><th>Location</th><th class="num">${v === "full" ? "Yrs (rel.)" : "Yrs shown"}</th><th class="num">${v === "full" ? "Score" : "Pre-score"}</th><th>Verdict</th><th>Status</th></tr></thead>
       <tbody>
       ${cs.map((c, i) => `
         <tr class="cand ${openCand === c.id ? "open" : ""}" data-action="open-cand" data-id="${esc(c.id)}">
           <td class="num">${i + 1}</td>
-          <td><div class="nm">${esc(c.name)}</div><div class="sm">${esc([c.currentTitle, c.currentCompany].filter(Boolean).join(" at "))}</div></td>
+          <td><div class="nm">${esc(c.name)}${c.decision === "keep" && !c.rejected ? ' <span class="tag shown">KEPT</span>' : ""}</div><div class="sm">${esc([c.currentTitle, c.currentCompany].filter(Boolean).join(" at "))}</div></td>
           <td class="sm">${esc(c.location)}</td>
           <td class="num">${c.stage === "pre" ? (c.totalYears == null ? '<span class="sm">not shown</span>' : esc(c.totalYears)) : `${esc(c.totalYears)} <span class="sm">(${esc(c.relevantYears)})</span>`}</td>
           <td><div class="score">${c.score}<span class="bar"><i style="width:${c.score}%"></i></span></div></td>
@@ -903,7 +1009,7 @@ function viewPreDetail(r, c) {
       ${link}
       <span class="sm">${esc(c.source)} · ${esc(new Date(c.screenedAt).toLocaleString())}</span>
       <span style="flex:1"></span>
-      <button class="btn small ghost danger" data-action="del-cand" data-id="${esc(c.id)}">Remove</button>
+      ${c.rejected ? `<button class="btn small" data-action="restore-cand" data-id="${esc(c.id)}">Restore</button>` : `<button class="btn small ghost danger" data-action="reject-cand" data-id="${esc(c.id)}">Reject</button>`}
     </div>
     <div class="cols">
       <div>
@@ -919,7 +1025,7 @@ function viewPreDetail(r, c) {
       </div>
       <div>
         <h3>Next step</h3>
-        <p class="sm" style="margin:0 0 12px">Open the profile, click More &rsaquo; Save to PDF, and drop it into Screen profiles for a full score.</p>
+        <p class="sm" style="margin:0 0 12px">Open the profile, click More &rsaquo; Save to PDF, and drop it into the Full screen tab for a full score.</p>
         <h3>Notes</h3>
         <textarea data-notes="${esc(c.id)}" rows="3" placeholder="Your notes">${esc(c.notes)}</textarea>
       </div>
@@ -936,7 +1042,7 @@ function viewDetail(r, c) {
       <span class="sm">Source: ${esc(c.source)} · screened ${esc(new Date(c.screenedAt).toLocaleString())}</span>
       <span style="flex:1"></span>
       ${c.profileText ? `<button class="btn small" data-action="rescore" data-id="${esc(c.id)}">Re-score</button>` : ""}
-      <button class="btn small ghost danger" data-action="del-cand" data-id="${esc(c.id)}">Remove</button>
+      ${c.rejected ? `<button class="btn small" data-action="restore-cand" data-id="${esc(c.id)}">Restore</button>` : `<button class="btn small ghost danger" data-action="reject-cand" data-id="${esc(c.id)}">Reject</button>`}
     </div>
     <div class="cols">
       <div>
@@ -1120,7 +1226,9 @@ document.addEventListener("click", async e => {
       const t = $("#pasteResults").value.trim();
       if (t.length < 150) { toast("Paste a whole results page: select all (Ctrl/Cmd+A) on the page, copy, paste."); return; }
       const src = $("#resultsSource").value, parts = chunkText(t);
-      parts.forEach((p, i) => queue.push({ kind: "bulk", label: "Results paste" + (parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ""), text: p, source: src, state: "wait" }));
+      r.pages = r.pages || {}; r.pages[src] = (r.pages[src] || 0) + 1; save();
+      const pg = r.pages[src];
+      parts.forEach((p, i) => queue.push({ kind: "bulk", label: `${src} page ${pg}` + (parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : ""), text: p, source: src, state: "wait" }));
       $("#pasteResults").value = ""; runQueue(); break;
     }
     case "list-view": listView = el.dataset.v; openCand = null; render(); break;
@@ -1132,6 +1240,12 @@ document.addEventListener("click", async e => {
     }
     case "open-cand": openCand = openCand === el.dataset.id ? null : el.dataset.id; render(); break;
     case "del-cand": r.candidates = r.candidates.filter(c => c.id !== el.dataset.id); openCand = null; save(); render(); break;
+    case "feed-keep": feedDecide(r, el.dataset.id, "keep"); break;
+    case "feed-later": feedDecide(r, el.dataset.id, "later"); break;
+    case "feed-reject": feedDecide(r, el.dataset.id, "reject"); break;
+    case "feed-undo": undoFeed(r); break;
+    case "reject-cand": { const c = r.candidates.find(x => x.id === el.dataset.id); if (c) { c.rejected = true; c.status = "Rejected"; openCand = null; save(); render(); toast(`${c.name} rejected. They won't come back in this role's feed.`); } break; }
+    case "restore-cand": { const c = r.candidates.find(x => x.id === el.dataset.id); if (c) { c.rejected = false; c.status = "To contact"; c.decision = undefined; openCand = null; save(); render(); toast(`${c.name} restored to the feed.`); } break; }
     case "rescore": {
       const c = r.candidates.find(x => x.id === el.dataset.id);
       el.disabled = true; el.innerHTML = '<span class="spin"></span> Re-scoring';
@@ -1178,9 +1292,30 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target, r = role();
-  if (t.dataset.status && r) { const c = r.candidates.find(x => x.id === t.dataset.status); if (c) { c.status = t.value; save(); } }
+  if (t.dataset.status && r) {
+    const c = r.candidates.find(x => x.id === t.dataset.status);
+    if (c) { c.status = t.value; c.rejected = t.value === "Rejected"; save(); if (c.rejected) render(); }
+  }
+  if (t.id === "resultsSource") { feedSource = t.value; render(); }
   if (t.dataset.req === "title") render();
   if (t.dataset.mh !== undefined && t.dataset.k === "skill") renderRail();
+});
+function undoFeed(r) {
+  if (!lastAction) return;
+  const c = r.candidates.find(x => x.id === lastAction.id);
+  if (c) Object.assign(c, lastAction.prev);
+  lastAction = null; save(); render();
+}
+document.addEventListener("keydown", e => {
+  const r = role();
+  if (!r || S.tab !== "feed" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
+  const k = e.key.toLowerCase(), c = feedList(r)[0];
+  if (k === "u") { e.preventDefault(); undoFeed(r); return; }
+  if (!c) return;
+  if (k === "k") { e.preventDefault(); feedDecide(r, c.id, "keep"); }
+  else if (k === "r") { e.preventDefault(); feedDecide(r, c.id, "reject"); }
+  else if (k === "l") { e.preventDefault(); feedDecide(r, c.id, "later"); }
 });
 document.addEventListener("keydown", e => {
   if ((e.key === "Enter" || e.key === " ") && e.target.id === "drop") { e.preventDefault(); $("#pdfFiles").click(); }
